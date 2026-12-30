@@ -1,0 +1,203 @@
+import { icon, stars, parcel, truck, logo, sky, badge, symbols } from './art.ts'
+import { hero } from './hero.ts'
+import { label, resolve, today } from './run.ts'
+import {
+  unlocked,
+  missions,
+  items,
+  packs,
+  adReward,
+  hubCost,
+  type Progress,
+  type Reward,
+} from './progress.ts'
+
+const words: Record<string, string> = {
+  coins: '코인',
+  gems: '보석',
+  hint: '힌트',
+  undo: '되돌리기',
+  slot: '임시 칸',
+  star: '별',
+}
+export const btn = (act: string, body: string, cls = '', aria = '', disabled = false) =>
+  `<button type="button" data-act="${act}" class="${cls}"${aria ? ` aria-label="${aria}"` : ''}${disabled ? ' disabled' : ''}>${body}</button>`
+export const round = (act: string, id: string, name: string) => btn(act, icon(id), 'round', name)
+export const token = (id: string, n: number) =>
+  `<span class="token" role="img" aria-label="${words[id]} ${n}">${icon(id)}${n.toLocaleString('ko-KR')}</span>`
+export const rewards = (r: Reward) =>
+  `<span class="rewards">${Object.entries(r)
+    .map(([id, n]) => token(id, n))
+    .join('')}</span>`
+const wallet = (p: Progress) => `<div class="wallet">${token('coins', p.coins)}${token('gems', p.gems)}</div>`
+const scene = (p: Progress) => hero(p.skin.truck, p.skin.box, p.skin.workshop, p.hub - 1)
+const total = (p: Progress) => p.stars.reduce((sum, n) => sum + n, 0)
+const nav = { levels: '노선도', missions: '미션', hub: '허브', shop: '상점' }
+export const routes = ['갈매기 부두', '컨테이너 거리', '유리 공방', '순환 철도', '바다 대교', '등대 터미널']
+export function lobby(p: Progress) {
+  const run = resolve(p.active, unlocked(p))?.run
+  const ready = missions(p).some((m) => !m.claimed && m.count >= m.goal)
+  const done = p.daily[today()]
+  const next = unlocked(p)
+  return `<section class="home">
+    <header>${wallet(p)}${round('settings', 'settings', '설정')}</header>
+    <div class="poster">
+      <h1 aria-label="PARCEL PARADE 소포 행진곡">${logo()}<span>소포 행진곡</span></h1>
+      ${scene(p)}
+    </div>
+    <div class="dock">
+      ${btn('start', `${icon('play')}<b>${run ? '이어하기' : p.stars[47] ? '다시 도전' : '배송 시작'}</b><small>${label(run?.key ?? next)}</small>`, 'primary launch')}
+      ${btn('daily', `${icon('day')}오늘의 배송 ${done ? stars(done) : rewards({ coins: 60, gems: 6 })}`, 'today')}
+      <nav>${Object.entries(nav)
+        .map(([k, v]) =>
+          btn(k, `${icon(k)}${v}${k === 'missions' && ready ? '<i aria-label="받을 보상 있음">!</i>' : ''}`),
+        )
+        .join('')}</nav>
+    </div></section>`
+}
+export type Tab = 'tools' | 'skins' | 'mock'
+export type Page = 'home' | 'game' | 'settings' | keyof typeof nav
+function stageMap(p: Progress) {
+  const next = unlocked(p)
+  return (
+    `<div class="summary">${p.stars.filter(Boolean).length} / 48 배송 완료 <span>${token('star', total(p))} / 144</span></div>` +
+    routes
+      .map(
+        (title, j) =>
+          `<section class="district"><h3>${String(j + 1).padStart(2, '0')} &nbsp;${title}</h3><div class="map">${Array.from(
+            { length: 8 },
+            (_, i) => {
+              const num = 8 * j + i + 1,
+                n = p.stars[num - 1]
+              return btn(
+                'level:' + num,
+                `${num}${num > next ? icon('lock') : stars(n)}`,
+                num === next && !n ? 'primary' : '',
+                `스테이지 ${num}, ${num > next ? '잠김' : `별 ${n}개`}`,
+                num > next,
+              )
+            },
+          ).join('')}</div></section>`,
+      )
+      .join('')
+  )
+}
+function tasks(p: Progress) {
+  return missions(p)
+    .map(
+      (m) => `<section class="row task"><div><b>${m.title}</b>
+    <span class="bar"><i style="width:${(m.count / m.goal) * 100}%"></i></span>
+    <small>${m.count} / ${m.goal}</small>${rewards(m.reward)}</div>
+    ${btn('claim:' + m.id, m.claimed ? '받음' : m.count === m.goal ? '받기' : '진행 중', 'primary', '', m.claimed || m.count < m.goal)}</section>`,
+    )
+    .join('')
+}
+const facility = ['해변 하역장', '컨테이너 창고', '범선 선착장', '줄무늬 등대']
+function hub(p: Progress) {
+  const cost = hubCost(p)
+  return `<div class="scene">${scene(p)}</div>
+    <section class="card"><h2>${p.hub}단계 · ${facility[p.hub - 1]}</h2>
+    <div class="steps">${facility.map((name, i) => `<span class="${i < p.hub ? 'built' : ''}" aria-label="${name}">${i + 1}</span>`).join('')}</div>
+    ${
+      cost
+        ? `<p>${facility[p.hub]} 건설을 마치면<br>첫 화면의 항구에 새 시설이 생겨요.</p>
+      ${btn('upgrade', `${token('coins', cost)} 건설하기`, 'primary wide')}`
+        : '<p>마지막 등대까지 세웠어요!<br>이제 밤에도 항구를 찾을 수 있어요.</p>'
+    }
+    </section>${btn('wardrobe', '트럭과 작업장 꾸미기', 'wide')}`
+}
+const effects = [
+  '다음에 꺼낼 줄을 알려 줘요.',
+  '소포 하나를 꺼내기 전으로 돌아가요.',
+  '이번 판에만 대기 칸을 하나 늘려요.',
+]
+function store(p: Progress, tab: Tab) {
+  const tabs = { tools: '도구', skins: '꾸미기', mock: '모의 스토어' }
+  return (
+    `<nav class="tabs">${Object.entries(tabs)
+      .map(([id, t]) => btn(id, t, id === tab ? 'chosen' : ''))
+      .join('')}</nav>` +
+    (tab === 'mock'
+      ? `<p class="notice">모두 모의 거래예요. 실제 결제나 광고 재생 없이 결과를 직접 고를 수 있어요.</p>
+    ${[...packs, { id: 'ad', title: '선택형 광고 보상', reward: adReward, won: 0 }]
+      .map(
+        (it) => `<section class="row">
+      <div><b>${it.title}</b>${rewards(it.reward)}</div>
+      ${btn('pack:' + it.id, it.won ? `${it.won.toLocaleString('ko-KR')}원` : '모의 시청', 'primary')}</section>`,
+      )
+      .join('')}
+      <p class="note">표시된 가격은 모의 가격입니다. 구성품은 모두 확정 지급됩니다.</p>`
+      : `<p class="note">배송과 미션으로 코인과 보석을 모으세요.</p>` +
+        items
+          .map(({ id, title, price, currency, theme, variant }, i) => {
+            if ((tab === 'skins') !== !!theme) return ''
+            const v = variant ?? 0
+            const own = theme && p.owned[theme].includes(v),
+              selected = theme && p.skin[theme] === v
+            const preview =
+              theme === 'truck'
+                ? truck(1, v, 1)
+                : theme === 'box'
+                  ? parcel(1, v)
+                  : theme === 'workshop'
+                    ? `<span class="swatch" style="background:${sky[v]}">${icon('hub')}</span>`
+                    : icon(id)
+            return `<section class="row ${!theme ? 'supply' : ''}"><div class="demo">${preview}</div><div><b>${title}</b>
+        ${!theme ? `<small>보유 ${p.tools[id as keyof typeof p.tools]}개</small>` : ''}</div>
+        ${btn(
+          'buy:' + id,
+          own ? (selected ? '사용 중' : '적용') : token(currency, price),
+          'primary',
+          title + ' ' + (own ? (selected ? '사용 중' : '적용') : `${price}${words[currency]} 구매`),
+          selected,
+        )}
+        ${!theme ? `<p>${effects[i]}</p>` : ''}</section>`
+          })
+          .join('') +
+        (tab === 'tools'
+          ? '<p class="note">임시 칸을 쓰면 이번 판에는 별을 최대 2개까지 받을 수 있어요.</p>'
+          : ''))
+  )
+}
+function settings(p: Progress) {
+  const toggle = (id: keyof Progress['settings'], name: string) => `<section class="row"><b>${name}</b>
+    ${btn(id, p.settings[id] ? '켜짐' : '꺼짐', p.settings[id] ? 'aqua' : '', `${name} ${p.settings[id] ? '켜짐' : '꺼짐'}`)}</section>`
+  return (
+    toggle('motion', '움직임 효과') +
+    toggle('haptics', '진동') +
+    `<p class="note">기기의 동작 줄이기 설정을 따릅니다. 진동은 지원하는 기기에서만 작동합니다.</p>
+    ${btn('help', `${icon('help')} 배송 방법`, 'wide')}
+    <section class="card"><h3>기기에 자동 저장</h3><p>이 브라우저에 진행 기록과 모의 구매 내역을 저장해요. 사이트 데이터를 지우면 기록도 사라져요.</p>
+    ${btn('reset', '저장 기록 초기화', 'danger wide')}</section>`
+  )
+}
+export function page(p: Progress, name: Exclude<Page, 'game' | 'home'>, tab: Tab) {
+  const title = name === 'settings' ? '설정' : nav[name]
+  return `<section class="page"><header>${round('home', 'back', '홈으로')}<h2>${title}</h2>${name === 'settings' ? '' : wallet(p)}</header>
+    <div class="scroll">${name === 'levels' ? stageMap(p) : name === 'missions' ? tasks(p) : name === 'hub' ? hub(p) : name === 'shop' ? store(p, tab) : settings(p)}</div></section>`
+}
+export function modal(title: string, content: string, allowClose = true) {
+  return `<div class="shade"><section class="modal" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
+    <h2>${title}</h2>${content}${allowClose ? btn('close', '닫기', 'wide') : ''}</section></div>`
+}
+export function instructions() {
+  return modal(
+    '배송 방법',
+    `<div class="legend">${symbols.map((s, i) => `<span>${badge(i)}${s}</span>`).join('')}</div>
+    <div class="manual"><p><b>1. 줄을 눌러 소포 꺼내기</b><br>맨 위 소포가 트럭과 같은 기호면 바로 실려요. 3개씩 실어서 모든 트럭을 보내세요.</p>
+    <p><b>2. 대기 칸 비워 두기</b><br>기호가 다르면 대기 칸을 써요. 알맞은 트럭이 오면 자동으로 옮겨 실어요.</p>
+    <p><b>3. 뒤에 있는 소포까지 살피기</b><br>자물쇠에 적힌 만큼 트럭을 보내면 줄이 열려요. 유리잔 표시가 있는 소포는 대기할 수 없어요.</p>
+    <p><b>별 3개 받기</b><br>대기 칸에 보낼 때마다 1회로 세요. 임시 칸 없이 목표 이내면 별 3개, 목표보다 2회까지 더 쓰면 별 2개, 그 밖에는 별 1개예요. 임시 칸을 쓰면 최대 2개예요.</p></div>`,
+  )
+}
+export function checkout(id: string) {
+  const pack = packs.find((it) => it.id === id)
+  return modal(
+    pack ? '모의 구매' : '모의 광고',
+    `<p>${pack ? `${pack.title} · ${pack.won.toLocaleString('ko-KR')}원` : '선택형 광고 보상'}</p>
+    ${rewards(pack?.reward ?? adReward)}
+    <p>실제 결제나 광고 재생은 없습니다.<br>모의 거래 결과를 고르세요.</p>
+    ${btn('outcome:success', '성공', 'primary wide')}<div class="pair">${btn('outcome:fail', '실패')}${btn('outcome:cancel', '취소')}</div>`,
+    false,
+  )
+}

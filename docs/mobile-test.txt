@@ -1,0 +1,20 @@
+
+> parcel-parade@1.0.0 test:mobile
+> tsx scripts/mobile.ts
+
+✓ 1: 123123123 / parks 0
+✓ 2: 132223113 / parks 1
+✓ Touch, rotation, lifecycle, reload, backup recovery, retry and undo
+✓ 3: 211333221 / parks 3
+✓ 8: 134233111442 / parks 2
+✓ 16: 233331141122441 / parks 5
+✓ 24: 333331441112224 / parks 4
+✓ 32: 224222443111133 / parks 4
+✓ 40: 131134332222423441 / parks 4
+✓ 48: 111113334442222442 / parks 6
+✓ Campaign: 144 stars, 714 lane taps including both failures, no purchases or ads
+✓ 2026-12-30: 333441441242213322 / parks 5
+✓ Hub, skin equip, mock fail/cancel/success/duplicate, persistent settings and receipts
+✓ Hint, temporary slot, restart and confirmed reset
+✓ Two-star rescue after reload, preserved best and both unreadable copies until explicit reset
+✓ 889 touch actions, no page, console or HTTP errors

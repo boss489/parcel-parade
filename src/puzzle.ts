@@ -1,0 +1,131 @@
+/** A parcel at index 0 is closest to the loading dock. */
+export interface Parcel {
+  kind: number
+  fragile: boolean
+}
+
+export interface Level {
+  id: number
+  lanes: Parcel[][]
+  order: number[]
+  /** Minimum number of dispatched trucks required to use each lane. */
+  locks: number[]
+  capacity: number
+  /** Minimum number of manual moves into parking, with no booster. */
+  par: number
+}
+
+export interface State {
+  cursor: number[]
+  parked: number[]
+  truck: number
+  loaded: number
+  parks: number
+  extra: number
+}
+
+export interface Solution {
+  path: number[]
+  /** Additional visits to parking, excluding any parking already done. */
+  parks: number
+}
+
+export function start(level: Level): State {
+  return { cursor: level.lanes.map(() => 0), parked: [], truck: 0, loaded: 0, parks: 0, extra: 0 }
+}
+
+export function front(level: Level, state: State, lane: number): Parcel | undefined {
+  return level.lanes[lane]?.[state.cursor[lane]]
+}
+
+export function won(level: Level, state: State): boolean {
+  return state.truck === level.order.length
+}
+
+export function blocked(level: Level, state: State, lane: number) {
+  if (!Number.isInteger(lane) || won(level, state)) return 'empty'
+  const item = front(level, state, lane)
+  if (!item) return 'empty'
+  if (level.locks[lane] > state.truck) return 'locked'
+  if (item.kind !== level.order[state.truck]) {
+    if (item.fragile) return 'fragile'
+    if (state.parked.length >= level.capacity + state.extra) return 'full'
+  }
+  return null
+}
+
+/** Settle all automatic transfers before accepting another tap, even across trucks. */
+export function move(level: Level, state: State, lane: number): State | null {
+  if (blocked(level, state, lane)) return null
+  const kind = front(level, state, lane)!.kind
+  const next = { ...state, cursor: [...state.cursor], parked: [...state.parked] }
+  next.cursor[lane]++
+  if (kind !== level.order[next.truck]) {
+    next.parked.push(kind)
+    next.parks++
+    return next
+  }
+  next.loaded++
+  while (next.loaded === 3) {
+    next.truck++
+    next.loaded = 0
+    while (next.loaded < 3) {
+      const index = next.parked.indexOf(level.order[next.truck])
+      if (index === -1) break
+      next.parked.splice(index, 1)
+      next.loaded++
+    }
+  }
+  return next
+}
+
+/** Reconstruct from an input log instead of trusting persisted, derived counters. */
+export function replay(level: Level, path: number[], extra = 0): State | null {
+  if (!Array.isArray(path) || (extra !== 0 && extra !== 1)) return null
+  let state = { ...start(level), extra }
+  for (const lane of path) {
+    const next = move(level, state, lane)
+    if (!next) return null
+    state = next
+  }
+  return state
+}
+
+/**
+ * Each tap consumes exactly one head, so this is a finite DAG. Within one
+ * search the level and capacity are constant. The consumed prefixes determine
+ * all counts: dispatch the longest covered prefix of the manifest, load the
+ * current truck, then park the rest. Slot ordering never affects legality.
+ * Costs are FUTURE parks so two histories at the same cursors share a result.
+ * With at most four lanes of five parcels there are <= 6^4 = 1,296 nodes.
+ */
+export function solve(level: Level, state: State): Solution | null {
+  const memo = new Map<number, Solution | null>()
+  function visit(s: State): Solution | null {
+    if (won(level, s)) return { path: [], parks: 0 }
+    let key = 0
+    for (let lane = 0; lane < s.cursor.length; lane++) {
+      key = key * (level.lanes[lane].length + 1) + s.cursor[lane]
+    }
+    const cached = memo.get(key)
+    if (cached !== undefined) return cached
+    let best: Solution | null = null
+    let bestDirect = false
+    for (let lane = 0; lane < s.cursor.length; lane++) {
+      const next = move(level, s, lane)
+      if (!next) continue
+      const direct = next.parks === s.parks
+      const tail = visit(next)
+      if (!tail) continue
+      const parks = tail.parks + (direct ? 0 : 1)
+      if (!best || parks < best.parks || (parks === best.parks && direct && !bestDirect)) {
+        best = { path: [lane, ...tail.path], parks }
+        bestDirect = direct
+        if (!parks) break
+      }
+    }
+    memo.set(key, best)
+    return best
+  }
+  return visit(state)
+}

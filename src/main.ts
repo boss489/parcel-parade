@@ -1,0 +1,524 @@
+import './style.css'
+import { parcel, truck } from './art.ts'
+import { blocked, move, solve, won } from './puzzle.ts'
+import { load, save, reset, saveIssue } from './save.ts'
+import {
+  applyReceipt,
+  buy,
+  claim,
+  consume,
+  finish,
+  items,
+  missions,
+  MockAd,
+  MockBilling,
+  unlocked,
+  upgrade,
+  type Outcome,
+  type Receipt,
+  type BillingProvider,
+  type AdProvider,
+} from './progress.ts'
+import { label, rating, resolve, today, type Board, type Run } from './run.ts'
+import { btn, lobby, instructions, checkout, modal, page, type Tab, type Page } from './lobby.ts'
+import { blockText, floor, loss, win } from './floor.ts'
+
+const app = document.querySelector<HTMLElement>('#app')!
+const toast = document.querySelector<HTMLElement>('#toast')!
+const initial = load()
+let p = initial.progress
+let route: Page = 'home'
+let tab: Tab = 'tools'
+let board: Board | null = null
+let dialog = ''
+let status = initial.status
+let nextKey: Run['key'] = 1
+let sku = ''
+let lastReceipt: Receipt | undefined
+let busy = false
+let lastDay = today()
+let toastId: number
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const motion = () => p.settings.motion && !reduced.matches
+const $ = (sel: string) => app.querySelector<HTMLElement>(sel)
+const act = (name: string) => $(`[data-act="${name}"]`)
+
+function say(message: string) {
+  clearTimeout(toastId)
+  toast.textContent = message
+  toastId = window.setTimeout(() => (toast.textContent = ''), 2350)
+}
+function vibrate(ms: number | number[]) {
+  if (!p.settings.haptics) return
+  try {
+    navigator.vibrate?.(ms)
+  } catch {
+    /* Optional in browsers and embedded views. */
+  }
+}
+function commit() {
+  if (save(p)) status = 'ok'
+  else if (saveIssue(p) !== 'conflict') status = saveIssue(p) === 'damaged' ? 'damaged' : 'unavailable'
+}
+function warning() {
+  if (saveIssue(p) === 'conflict') return '다른 탭에서 기록이 바뀌었어요. 이 탭은 저장하지 않아요.'
+  if (status === 'damaged') return '기존 저장을 읽지 못해 임시로 플레이 중입니다.'
+  if (status === 'unavailable') return '기기 저장을 확인할 수 없어요. 탭을 닫지 마세요.'
+  return ''
+}
+
+function render(keep = false) {
+  const scroll = keep ? $('.scroll')?.scrollTop : 0
+  const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.act : ''
+  document.body.classList.toggle('still', !motion())
+  document.body.dataset.skin = String(p.skin.workshop)
+  const html = route === 'home' ? lobby(p) : route === 'game' ? floor(board!, p) : page(p, route, tab)
+  const error = warning()
+  const banner = error ? btn('storage', '저장 중단 · 자세히 보기', 'warning', error) : ''
+  app.innerHTML = `<div class="screen" ${dialog ? 'inert' : ''}>${banner}${html}</div>${dialog}`
+  const area = $('.scroll')
+  if (area && scroll) area.scrollTop = scroll
+  if (dialog) $('.modal')?.focus({ preventScroll: true })
+  else if (focus && keep) act(focus)?.focus({ preventScroll: true })
+  if (!keep && route === 'levels') $('.map .primary')?.scrollIntoView({ block: 'center' })
+}
+function open(text: string) {
+  toast.textContent = ''
+  dialog = text
+  render(true)
+}
+function go(to: Page) {
+  route = to
+  dialog = ''
+  board = null
+  if (to === 'shop') tab = 'tools'
+  toast.textContent = ''
+  render()
+}
+function refreshBoard() {
+  board = resolve(p.active, unlocked(p))
+  if (!board) {
+    go('home')
+    say('이 판을 이어갈 수 없어요. 새 판을 시작하세요.')
+    return
+  }
+  route = 'game'
+  dialog = solve(board.level, board.state) ? '' : loss(board, p)
+  render(true)
+}
+function begin(key: Run['key'], force = false) {
+  toast.textContent = ''
+  const saved = resolve(p.active, unlocked(p))
+  if (!force && saved) {
+    if (saved.run.key === key) {
+      refreshBoard()
+      return
+    }
+    if (saved.run.path.length || saved.run.extra || saved.run.tip !== undefined) {
+      nextKey = key
+      open(
+        modal(
+          '새 판을 시작할까요?',
+          `<p>${label(saved.run.key)}에서 진행하던 판은 사라져요. 받은 보상과 별은 유지돼요.</p>${btn('switch', '새 판 시작', 'primary wide')}`,
+        ),
+      )
+      return
+    }
+  }
+  p.active = { key, path: [], extra: 0 }
+  commit()
+  refreshBoard()
+}
+
+// Animations never gate game state. The resolved tap and reward are persisted first.
+function fly(html: string, from: DOMRect, to: DOMRect, delay = 0) {
+  const piece = document.createElement('div')
+  piece.className = 'fly'
+  piece.innerHTML = html
+  piece.style.cssText =
+    'left:' + from.x + 'px;top:' + from.y + 'px;width:' + from.width + 'px;height:' + from.height + 'px;'
+  document.body.append(piece)
+  const x = to.x + to.width * 0.4 - from.x - from.width * 0.5,
+    y = to.y + to.height * 0.5 - from.y - from.height * 0.5
+  const flight = piece.animate(
+    [
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: `translate(${x * 0.5}px,${y * 0.5 - 16}px) rotate(-8deg) scale(.92)`, offset: 0.45 },
+      { transform: `translate(${x}px,${y}px) scale(.32)`, opacity: 0.2 },
+    ],
+    { duration: 215, delay, fill: 'both', easing: 'ease-out' },
+  )
+  flight.onfinish = () => piece.remove()
+}
+function burst(x: number, y: number, count: number) {
+  for (let i = 0; i < count; i++) {
+    const fleck = document.createElement('i')
+    fleck.className = 'fleck'
+    fleck.style.cssText = `left:${x}px;top:${y}px;background:${['#ffbd32', '#ff7569', '#26c7a3', '#6ccfff'][i % 4]}`
+    document.body.append(fleck)
+    const ang = (2 * Math.PI * i) / count,
+      d = count > 10 ? 105 + Math.random() * 80 : 28
+    fleck.animate(
+      [
+        { transform: 'scale(.2)' },
+        {
+          transform: `translate(${Math.cos(ang) * d}px,${Math.sin(ang) * d + 20}px) rotate(${i * 97}deg)`,
+          opacity: 0,
+        },
+      ],
+      { duration: count > 10 ? 840 : 370, easing: 'ease-out' },
+    ).onfinish = () => fleck.remove()
+  }
+}
+function tap(i: number) {
+  if (!board || !p.active) return
+  const { level: l, state: s, run } = board
+  const lane = act('lane:' + i)!
+  const denied = blocked(l, s, i)
+  if (denied) {
+    vibrate([15, 15, 15])
+    if (motion())
+      lane.animate(
+        [{ transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }],
+        { duration: 155 },
+      )
+    say(denied === 'locked' ? `트럭 ${l.locks[i] - s.truck}대를 더 보내면 열려요.` : blockText[denied])
+    return
+  }
+  toast.textContent = ''
+  const next = move(l, s, i)!
+  const from = lane.querySelector('.parcel')!.getBoundingClientRect()
+  const bays = [...app.querySelectorAll('.bay')].map((b) => b.getBoundingClientRect())
+  const target = $('.truck')!.getBoundingClientRect()
+  const current = l.lanes[i][s.cursor[i]]
+  const parked = next.parks > s.parks
+  const departed = next.truck > s.truck
+  const end = won(l, next)
+  run.path.push(i)
+  delete run.tip
+  board.state = next
+  if (end) {
+    const result = board
+    const reward = finish(p, run.key, rating(l, next))
+    dialog = win(result, reward)
+  } else if (!solve(l, next)) dialog = loss(board, p)
+  commit()
+  vibrate(end ? [22, 35, 35] : departed ? 24 : 10)
+  if (motion()) {
+    fly(parcel(current.kind, p.skin.box, current.fragile), from, parked ? bays[s.parked.length] : target)
+    if (departed) {
+      const remaining = [...next.parked]
+      let delay = 85
+      s.parked.forEach((kind, j) => {
+        const at = remaining.indexOf(kind)
+        if (at >= 0) remaining.splice(at, 1)
+        else {
+          fly(parcel(kind, p.skin.box), bays[j], target, delay)
+          delay += 45
+        }
+      })
+      const van = document.createElement('div')
+      van.className = 'fly'
+      van.style.cssText = `top:${target.y}px;left:${target.x}px;width:${target.width}px`
+      van.innerHTML = truck(l.order[s.truck], p.skin.truck, 3)
+      document.body.append(van)
+      van.animate(
+        [
+          { transform: 'translateY(0)' },
+          { transform: 'translateY(-3px)', offset: 0.28 },
+          { transform: 'translateX(150%)', opacity: 0 },
+        ],
+        { duration: 340, easing: 'ease-in' },
+      ).onfinish = () => van.remove()
+    }
+  }
+  render(true)
+  if (end) {
+    if (motion()) burst(innerWidth / 2, innerHeight * 0.4, 28)
+    return
+  }
+  if (!motion() || dialog) return
+  const belt = act('lane:' + i)!.querySelector('.belt')!
+  belt.animate([{ transform: `translateY(${from.height}px)` }, { transform: 'none' }], {
+    duration: 165,
+    easing: 'ease-out',
+  })
+  if (departed) {
+    $('.truck')!.animate([{ transform: 'translateX(-150%)' }, { transform: 'none' }], {
+      duration: 320,
+      easing: 'ease-out',
+    })
+    burst(target.x + target.width * 0.5, target.y + target.height * 0.5, 9)
+    const count = s.parked.length - next.parked.length
+    if (count > 0) {
+      const badge = document.createElement('span')
+      badge.className = 'transfer'
+      badge.textContent = '자동 적재 +' + count
+      $('.road')!.append(badge)
+      badge.animate(
+        [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: 'translateY(-6px)' }],
+        { duration: 920 },
+      ).onfinish = () => badge.remove()
+    }
+  } else {
+    const dest = parked ? app.querySelectorAll('.bay')[s.parked.length] : $('.truck')!
+    dest.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], {
+      delay: 130,
+      duration: 150,
+    })
+  }
+}
+function useTool(tool: 'undo' | 'hint' | 'slot') {
+  if (!board) return
+  const { run, level, state } = board
+  if (!p.tools[tool]) {
+    say('도구가 없어요. 미션과 배송으로 모을 수 있어요.')
+    return
+  }
+  if (tool === 'undo') {
+    if (!run.path.length) return
+    run.path.pop()
+    delete run.tip
+  } else if (tool === 'hint') {
+    const best = solve(level, state)
+    if (!best || run.tip !== undefined) return
+    run.tip = best.path[0]
+  } else {
+    if (run.extra || !solve(level, { ...state, extra: 1 })) return
+    run.extra = 1
+    delete run.tip
+  }
+  consume(p, tool)
+  commit()
+  refreshBoard()
+}
+
+async function transact(outcome: Outcome) {
+  if (busy) return
+  busy = true
+  try {
+    const id = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random()
+    const ads: AdProvider = new MockAd(outcome)
+    const billing: BillingProvider = new MockBilling(outcome)
+    lastReceipt = sku === 'ad' ? await ads.watch(id) : await billing.purchase(sku, id)
+    receipt(lastReceipt)
+  } catch {
+    open(modal('모의 거래 오류', '<p>처리 결과를 확인하지 못했어요.</p>'))
+  } finally {
+    busy = false
+  }
+}
+function receipt(r: Receipt) {
+  const result = applyReceipt(p, r)
+  if (result === 'success') commit()
+  const msg = {
+    success: '보상을 받았어요',
+    fail: '처리에 실패했어요',
+    cancel: '거래를 취소했어요',
+    duplicate: '이미 받은 보상이에요',
+  }[result]
+  open(
+    modal(
+      msg,
+      `<p>모의 거래 · 실제 청구 없음</p>
+    ${result === 'success' ? btn('duplicate', '같은 거래 다시 확인', 'wide') : '<p>재화는 바뀌지 않았어요.</p>'}`,
+    ),
+  )
+}
+function handle(key: string) {
+  if (busy) return
+  const [id, arg] = key.split(':')
+  switch (id) {
+    case 'home':
+    case 'levels':
+    case 'missions':
+    case 'shop':
+    case 'hub':
+    case 'settings':
+      go(id)
+      return
+    case 'start':
+      begin(resolve(p.active, unlocked(p))?.run.key ?? unlocked(p))
+      return
+    case 'daily':
+      begin(today())
+      return
+    case 'level':
+      begin(Number(arg))
+      return
+    case 'switch':
+      begin(nextKey, true)
+      return
+    case 'next':
+      begin(board!.level.id + 1, true)
+      return
+    case 'retry':
+      begin(board!.run.key, true)
+      return
+    case 'restart':
+      open(
+        modal(
+          '처음부터 할까요?',
+          `<p>이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.</p>${btn('retry', '다시 시작', 'primary wide')}`,
+        ),
+      )
+      return
+    case 'lane':
+      tap(Number(arg))
+      return
+    case 'help':
+      open(instructions())
+      return
+    case 'undo':
+    case 'hint':
+      useTool(id)
+      return
+    case 'slot':
+      if (!p.tools.slot) {
+        say('임시 칸이 없어요. 배송이나 미션으로 모아 보세요.')
+        return
+      }
+      open(
+        modal(
+          '임시 칸을 열까요?',
+          `<p>이번 판의 대기 칸이 하나 늘어나요.<br>별은 최대 2개까지 받을 수 있어요.</p>${btn('addSlot', '임시 칸 1개 사용', 'primary wide')}`,
+        ),
+      )
+      return
+    case 'addSlot':
+      useTool('slot')
+      return
+    case 'claim':
+      if (claim(p, arg)) say(missions(p).find((m) => m.id === arg)!.title + ' 보상을 받았어요.')
+      break
+    case 'upgrade':
+      say(upgrade(p) ? '새 시설이 생겼어요!' : '코인이 부족해요. 배송을 더 해 보세요.')
+      break
+    case 'wardrobe':
+      route = 'shop'
+      tab = 'skins'
+      render()
+      return
+    case 'tools':
+    case 'skins':
+    case 'mock':
+      tab = id
+      toast.textContent = ''
+      render()
+      return
+    case 'buy': {
+      const item = items.find((it) => it.id === arg)!
+      const ok = buy(p, arg)
+      say(
+        ok
+          ? `${item.title} ${item.theme ? '적용 완료' : '구매 완료'}`
+          : item.currency === 'coins'
+            ? '코인이 부족해요.'
+            : '보석이 부족해요.',
+      )
+      break
+    }
+    case 'pack':
+      sku = arg
+      open(checkout(arg))
+      return
+    case 'outcome':
+      void transact(arg as Outcome)
+      return
+    case 'duplicate':
+      if (lastReceipt) receipt(lastReceipt)
+      return
+    case 'motion':
+    case 'haptics':
+      p.settings[id] = !p.settings[id]
+      if (id === 'haptics') vibrate(28)
+      break
+    case 'reset':
+      open(
+        modal(
+          '모든 기록을 지울까요?',
+          `<p>이 브라우저에 저장한 별, 재화, 구매 내역과 진행 기록을 모두 지웁니다. 되돌릴 수 없어요.</p>${btn('confirmReset', '모두 지우기', 'danger wide')}`,
+        ),
+      )
+      return
+    case 'confirmReset':
+      if (!reset()) {
+        say('초기화에 실패했어요. 브라우저의 저장 권한을 확인하세요.')
+        return
+      }
+      p = load().progress
+      status = 'new'
+      lastReceipt = undefined
+      go('home')
+      say('기록을 초기화했어요.')
+      return
+    case 'storage':
+      open(
+        modal(
+          '저장이 중단됐어요',
+          `<p>${warning()}</p>` +
+            (saveIssue(p) === 'conflict'
+              ? `<p>다른 탭의 기록을 불러오면 저장되지 않은 이 탭의 진행은 사라져요.</p>${btn('reload', '다른 기록 불러오기', 'wide')}`
+              : `<p>저장 공간과 권한을 확인하세요. 읽을 수 없는 사본은 덮어쓰지 않아요.</p>${btn('resave', '저장 다시 시도', 'wide')}`),
+        ),
+      )
+      return
+    case 'reload':
+      location.reload()
+      return
+    case 'resave':
+      commit()
+      if (board && p.active) refreshBoard()
+      else open('')
+      say(warning() ? '저장을 다시 시도했지만 실패했어요.' : '저장했어요.')
+      return
+    case 'close':
+      if (board && p.active) refreshBoard()
+      else open('')
+      return
+  }
+  commit()
+  render(true)
+}
+app.addEventListener('click', (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>('button[data-act]')
+  if (!button || button.disabled || button.closest('[inert]')) return
+  handle(button.dataset.act!)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (act('close')) handle('close')
+    else if (!dialog && route !== 'home') go('home')
+  }
+})
+function resume() {
+  if (document.hidden) return
+  const day = today()
+  if (day !== lastDay && route === 'home') render()
+  lastDay = day
+  if (status === 'unavailable') {
+    commit()
+    render(true)
+  }
+}
+window.addEventListener('pageshow', resume)
+document.addEventListener('visibilitychange', resume)
+window.addEventListener('storage', (event) => {
+  if (event.key && !event.key.startsWith('parcel-parade:')) return
+  if (status === 'unavailable' || busy) return
+  const other = load()
+  if (other.status === 'ok' || other.status === 'new') {
+    p = other.progress
+    status = other.status
+    go('home')
+    say('다른 탭에서 변경한 기록을 불러왔어요.')
+  }
+})
+reduced.addEventListener('change', () => document.body.classList.toggle('still', !motion()))
+if (status === 'recovered') {
+  commit()
+  say('예비 사본에서 진행 기록을 복구했어요.')
+}
+if (p.active && !resolve(p.active, unlocked(p)))
+  say('진행 중이던 판을 읽지 못했어요. 별과 재화는 유지됩니다.')
+render()
