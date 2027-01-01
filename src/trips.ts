@@ -13,11 +13,20 @@ export type Stop = {
   level: Level
   reward: Reward
 }
-export type Trip = { opensAfter: number; stops: Stop[] }
+export type Trip = {
+  id: 'harbor' | 'island'
+  title: string
+  place: string
+  opensAfter: number
+  stops: Stop[]
+}
 
 // Stable stop keys own their checkpoints and stamps. Display order controls
 // access within a trip, independently of the numbered campaign and dates.
 export const harbor: Trip = {
+  id: 'harbor',
+  title: '달빛 항구',
+  place: '항구',
   opensAfter: 8,
   stops: [
     {
@@ -65,6 +74,100 @@ export const harbor: Trip = {
       reward: { coins: 80, gems: 5 },
     },
   ],
+}
+
+export const island: Trip = {
+  id: 'island',
+  title: '섬 우편선',
+  place: '섬',
+  opensAfter: 3,
+  stops: [
+    {
+      key: 'island-shell',
+      title: '소라 해변',
+      stamp: '소라',
+      mission: '3번 소포는 두 번째 하트 트럭에 실어요.',
+      result: '소라 껍데기에 담긴 편지가 해변에 도착했어요!',
+      coach: (s) =>
+        s.truck < 2
+          ? '노란 3번 표가 붙은 하트는 3번 트럭에만 실어요.'
+          : s.truck === 2
+            ? '두 번째 하트 트럭이에요. 하트를 모두 실어 주세요.'
+            : '이제 잎사귀 소포만 보내면 돼요!',
+      level: decode('0102 2 000 1 #3022 1001 0102', -4),
+      reward: { coins: 30 },
+    },
+    {
+      key: 'island-palm',
+      title: '야자 숲',
+      stamp: '야자수',
+      mission: '대기 한 칸으로 잎사귀 트럭 두 대를 보내요.',
+      result: '야자 숲에 모종이 도착했어요. 새 나무를 심을 수 있겠어요!',
+      coach: (s) =>
+        s.truck === 0
+          ? s.cursor[1] === 3
+            ? '1번 소포를 실었어요. 다른 잎사귀도 찾아보세요.'
+            : '2번 줄의 별을 대기시키면 1번 소포를 꺼낼 수 있어요.'
+          : s.truck === 1
+            ? '별 트럭을 보내면 잎사귀 트럭이 또 와요.'
+            : '대기 칸은 하나예요. 물방울을 언제 꺼낼까요?',
+      level: decode('2321 1 0000 2 212 23#1 23#3 311', -5),
+      reward: { coins: 40 },
+    },
+    {
+      key: 'island-reef',
+      title: '산호 공방',
+      stamp: '산호',
+      mission: '유리잔 표시와 노란 번호표를 구별해요.',
+      result: '유리 산호가 하나도 깨지지 않았어요!',
+      coach: (s) =>
+        s.truck === 0 && s.cursor[2] < 4
+          ? '3번 줄 맨 뒤에 1번 소포가 있어요. 유리는 대기할 수 없어요.'
+          : s.truck < 4
+            ? '유리는 기호만 맞으면 돼요. 노란 표는 번호까지 맞춰 주세요.'
+            : '이제 유리 잎사귀도 실을 수 있어요.',
+      level: decode('14142 2 0000 3 #3#44C E142 2B4#1 114', -6),
+      reward: { coins: 50 },
+    },
+    {
+      key: 'island-mill',
+      title: '풍차 언덕',
+      stamp: '풍차',
+      mission: '잠긴 두 길을 열고 별 트럭을 다시 불러요.',
+      result: '별 모양 날개를 달자 언덕 위 풍차가 돌아가요!',
+      coach: (s) =>
+        s.truck === 0
+          ? '2번 줄의 별 하나는 3번 트럭에 실어야 해요.'
+          : s.truck === 1
+            ? '3번 줄이 열렸어요. 하트 트럭을 보내면 4번 줄도 열려요.'
+            : s.truck === 2
+              ? '별 트럭에 3번 소포와 유리 별을 실어 주세요.'
+              : '마지막 하트 트럭은 5번이에요.',
+      level: decode('30320 2 0012 4 00#1 333A 00#32 2D2#5', -7),
+      reward: { coins: 60 },
+    },
+    {
+      key: 'island-post',
+      title: '섬 우체국',
+      stamp: '우체통',
+      mission: '하트 트럭이 세 번 와요. 번호표를 확인하세요.',
+      result: '마지막 편지까지 배달했어요! 다섯 섬에 우편선이 다녀갔어요.',
+      coach: (s) =>
+        s.truck === 0
+          ? '하트 트럭은 1번, 4번, 6번이에요.'
+          : s.truck === 1
+            ? '별 트럭이 떠나면 3번 줄이 열려요.'
+            : '4번 하트, 5번 별, 6번 하트 순서로 번호표를 확인하세요.',
+      level: decode('031030 3 0020 5 D01#20 3#103#4 1B0#5 0A3#6', -8),
+      reward: { coins: 70, gems: 5 },
+    },
+  ],
+}
+
+export const trips = [harbor, island]
+
+export function tripFor(stop: Stop) {
+  return trips.find((trip) => trip.stops.includes(stop))!
 }
 
 export function best(p: Progress, stop: Stop) {

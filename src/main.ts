@@ -1,4 +1,4 @@
-import { beginStop, checkpoint, finishStop, harbor } from './trips.ts'
+import { beginStop, checkpoint, finishStop, tripFor, trips } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
 import { parcel, truck } from './art.ts'
@@ -101,9 +101,9 @@ function refreshBoard() {
   showBoard(board?.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p)))
 }
 function visitStop(key: string, restart = false) {
-  const stop = harbor.stops.find((s) => s.key === key)
+  const stop = trips.flatMap((t) => t.stops).find((s) => s.key === key)
   if (!stop) return
-  const next = beginStop(p, harbor, stop, restart)
+  const next = beginStop(p, tripFor(stop), stop, restart)
   if (!next) return
   toast.textContent = ''
   commit()
@@ -214,7 +214,7 @@ function tap(i: number) {
   board.state = next
   if (end) {
     const result = board
-    const reward = board.stop ? finishStop(p, harbor, board) : finish(p, run.key, rating(l, next))
+    const reward = board.stop ? finishStop(p, tripFor(board.stop), board) : finish(p, run.key, rating(l, next))
     dialog = win(result, reward)
   } else if (!solve(l, next)) dialog = loss(board, p)
   commit()
@@ -222,7 +222,7 @@ function tap(i: number) {
   if (departed) sound.play(end ? 'finish' : 'score')
   vibrate(end ? [22, 35, 35] : departed ? 24 : 10)
   if (motion()) {
-    fly(parcel(current.kind, p.skin.box, current.fragile), from, parked ? bays[s.parked.length] : target)
+    fly(parcel(current.kind, p.skin.box, current.fragile, current.ticket), from, parked ? bays[s.parked.length] : target)
     if (departed) {
       const remaining = [...next.parked]
       let delay = 85
@@ -352,6 +352,7 @@ function handle(key: string) {
   switch (id) {
     case 'home':
     case 'harbor':
+    case 'island':
     case 'levels':
     case 'missions':
     case 'shop':
@@ -365,6 +366,7 @@ function handle(key: string) {
     case 'daily':
       begin(today())
       return
+    case 'pin':
     case 'stop':
       visitStop(arg)
       return
@@ -385,7 +387,7 @@ function handle(key: string) {
       open(
         modal(
           '처음부터 할까요?',
-          `<p>${board?.stop ? '이 부두만 다시 시작해요. 모은 도장과 별은 그대로예요.' : '이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.'}</p>${btn('retry', '다시 시작', 'primary wide')}`,
+          `<p>${board?.stop ? '이 판만 다시 시작해요. 모은 도장과 별은 그대로예요.' : '이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.'}</p>${btn('retry', '다시 시작', 'primary wide')}`,
         ),
       )
       return
@@ -393,7 +395,7 @@ function handle(key: string) {
       tap(Number(arg))
       return
     case 'help':
-      open(instructions(!!board?.stop))
+      open(instructions(board?.stop))
       return
     case 'undo':
     case 'hint':
@@ -521,6 +523,7 @@ function actionFor(event: Event) {
     key === 'start' ||
     key === 'daily' ||
     key.startsWith('level:') ||
+    key.startsWith('pin:') ||
     key.startsWith('stop:') ||
     key.startsWith('lane:')
   )
@@ -535,7 +538,7 @@ app.addEventListener('click', (event) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (act('close')) handle('close')
-    else if (!dialog && route !== 'home') go(board?.stop ? 'harbor' : 'home')
+    else if (!dialog && route !== 'home') go(board?.stop ? tripFor(board.stop).id : 'home')
   }
 })
 function resume() {

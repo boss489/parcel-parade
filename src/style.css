@@ -342,32 +342,33 @@ h1 span {
 .specials {
   display: grid;
   width: 100%;
-  grid-template-columns: 1fr 1fr;
-  gap: 3%;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2%;
 }
 .specials button {
   min-width: 0;
   min-height: clamp(56px, 8.6dvh, 75px);
-  font-size: clamp(15px, 4.2vw, 19px);
+  font-size: clamp(13px, 4vw, 19px);
+  flex-direction: column;
+  gap: 2px;
   padding: 3px 1px 6px;
   border-radius: 18px;
 }
 .today {
-  gap: 2px;
-  flex-direction: column;
   background: #61e4cf;
   box-shadow:
     inset 0 3px #b4ffeb,
     inset 0 -5px #21baaf,
     0 3px var(--ink);
 }
-.today > span {
+.specials button > span {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 .today .rewards {
-  font-size: 0.85em;
+  font-size: 0.88em;
+  gap: 5px;
 }
 .today .ic {
   width: 1.25em;
@@ -382,13 +383,12 @@ h1 span {
   color: var(--white);
 }
 .port-entry .seal {
-  width: 2.25em;
+  width: 1.45em;
   transform: rotate(-12deg);
 }
 .port-entry small {
   display: block;
-  margin-top: 2px;
-  font-size: 0.82em;
+  font-size: 0.9em;
   color: #ffe37a;
 }
 .dock nav {
@@ -1459,4 +1459,115 @@ footer {
 }
 .screen:has(.harbor-ferry.complete) + .shade .modal {
   animation-delay: 0.62s;
+}
+
+/* Island mail */
+.island-entry {
+  background: linear-gradient(#177e8f, #0f566f);
+  box-shadow:
+    inset 0 3px #64e7d2,
+    inset 0 -5px #103d59,
+    0 3px var(--ink);
+}
+.island {
+  background:
+    radial-gradient(#fffb 1px, transparent 2px) 0 0/47px 53px,
+    linear-gradient(#127590, #41c7bf 46%, #b1f8d2 84%, #ffcf80);
+}
+.island .scroll {
+  background: #d9f7eb;
+}
+.archipelago {
+  width: 100%;
+}
+.island .port-stop {
+  padding: 7px 3%;
+  margin-top: 9px;
+  gap: 3%;
+}
+.island .brief small {
+  margin: 2px 0 4px;
+}
+.island .ticket .rewards {
+  font-size: 14px;
+  gap: 5px;
+}
+.island .road {
+  background: linear-gradient(#ffa47a, #ffefb8 44%, #20b2b9 44% 57%, var(--ink) 57% 60%, #35617a 60%);
+}
+.truck-no {
+  color: var(--ink);
+  background: #ffdf42;
+  padding: 0 9px;
+  border-radius: 5px;
+}
+.island .order span {
+  display: grid;
+  text-align: center;
+  line-height: 1.05;
+  color: var(--ink);
+}
+.island .coach {
+  grid-template-columns: 14% 1fr;
+}
+.ticket-rule {
+  border-radius: 12px;
+  background: #ffdf88;
+  padding: 9px;
+}
+.ticket-rule .parcel {
+  float: right;
+  width: 53px;
+}
+@media (max-height: 670px) {
+  .island .cargo {
+    gap: 2px;
+  }
+  .island .target .badge {
+    width: 29px;
+  }
+  .island .order .badge {
+    width: 20px;
+  }
+}
+@media (max-width: 360px) {
+  .today .ic {
+    width: 1.1em;
+    height: 1.1em;
+  }
+  .specials button > span {
+    gap: 2px;
+  }
+  .island .brief small {
+    font-size: 13px;
+  }
+  .island .ticket strong {
+    padding-inline: 5px;
+  }
+}
+.island-chart {
+  position: relative;
+}
+.island-chart > span {
+  position: absolute;
+  width: 18%;
+  height: 44%;
+  transform: translate(-50%, -50%);
+}
+.island-chart .pin {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.island-chart .pin:enabled:active {
+  background: #fff7;
+}
+@media (max-height: 670px) {
+  .island-guide p {
+    font-size: 14px;
+    line-height: 1.36;
+    margin-top: 9px;
+  }
 }

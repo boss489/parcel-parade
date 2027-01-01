@@ -2,6 +2,8 @@
 export interface Parcel {
   kind: number
   fragile: boolean
+  /** One-based manifest position. Numbered parcels bypass parking. */
+  ticket?: number
 }
 
 export interface Level {
@@ -47,6 +49,7 @@ export function blocked(level: Level, state: State, lane: number) {
   const item = front(level, state, lane)
   if (!item) return 'empty'
   if (level.locks[lane] > state.truck) return 'locked'
+  if (item.ticket !== undefined && item.ticket !== state.truck + 1) return 'ticket'
   if (item.kind !== level.order[state.truck]) {
     if (item.fragile) return 'fragile'
     if (state.parked.length >= level.capacity + state.extra) return 'full'

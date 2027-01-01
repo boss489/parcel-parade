@@ -1,3 +1,4 @@
+import { playIsland } from './island.ts'
 import { playHarbor } from './harbor.ts'
 import { checkAudio } from './audio.ts'
 import assert from 'node:assert/strict'
@@ -90,7 +91,7 @@ async function screen(name: string, targets: string[] = []) {
   }
 }
 
-const homeButtons = ['harbor', 'start', 'daily', 'levels', 'sound', 'settings', 'shop', 'hub', 'missions']
+const homeButtons = ['island', 'harbor', 'start', 'daily', 'levels', 'sound', 'settings', 'shop', 'hub', 'missions']
 const playButtons = ['lane:0', 'lane:1', 'lane:2', 'undo', 'hint', 'slot', 'restart', 'home', 'sound', 'help']
 type Profile = Omit<Progress, 'active'> & { active: Run | null }
 async function read(): Promise<Profile> {
@@ -397,7 +398,9 @@ async function toolsAndReset() {
 
 try {
   console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
-  if (process.argv.includes('--harbor')) {
+  if (process.argv.includes('--island')) {
+    await playIsland({ page, url, tap, read, screen, resize, complete })
+  } else if (process.argv.includes('--harbor')) {
     await playHarbor({ page, url, tap, read, screen, resize, complete })
   } else {
     await tutorial()

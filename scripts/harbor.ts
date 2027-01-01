@@ -6,7 +6,7 @@ import { solve, start, type Level } from '../src/puzzle.ts'
 import type { Progress } from '../src/progress.ts'
 import { checkpoint, harbor } from '../src/trips.ts'
 
-type Actions = {
+export type Actions = {
   page: Page
   url: string
   tap: (name: string) => Promise<void>

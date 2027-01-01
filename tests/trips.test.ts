@@ -6,7 +6,7 @@ import { finish, fresh, isProgress, unlocked } from '../src/progress.ts'
 import { blocked, move, replay, solve, start, won, type State } from '../src/puzzle.ts'
 import { resolve } from '../src/run.ts'
 import { load, save } from '../src/save.ts'
-import { available, beginStop, best, checkpoint, finishStop, harbor } from '../src/trips.ts'
+import { available, beginStop, best, checkpoint, finishStop, harbor, island, tripFor } from '../src/trips.ts'
 
 const [rescue, glass, ferry] = harbor.stops
 const lanes = (digits: string) => Array.from(digits, (n) => Number(n) - 1)
@@ -213,4 +213,150 @@ test('a partial write and a stale tab cannot pay a second rescue reward', () => 
   assert.deepEqual(finishStop(replayed, harbor, again), {})
   assert.ok(save(replayed, db))
   assert.equal(load(db).progress.coins, 40)
+})
+
+test('island tickets bind to exact trucks, even with matching symbols or empty parking', () => {
+  const [shell, palm] = island.stops.map((stop) => stop.level)
+  assert.equal(blocked(shell, start(shell), 0), 'ticket')
+  assert.equal(blocked(shell, replay(shell, lanes('3222'))!, 0), 'ticket')
+  assert.equal(blocked(shell, replay(shell, lanes('322223'))!, 0), null)
+  assert.equal(replay(shell, [0]), null)
+  // Three ordinary leaves dispatch truck 1, stranding its reserved parcel forever.
+  const missed = replay(palm, lanes('123'))!
+  assert.equal(missed.truck, 1)
+  assert.equal(solve(palm, missed), null)
+  assert.ok(solve(palm, replay(palm, lanes('12'))!))
+  assert.equal(palm.lanes[1][2].ticket, 1)
+})
+
+test('all island states agree on legal moves, minimum future parks, playable hints and losses', () => {
+  const paths = []
+  const layouts = new Set([...levels, ...dailyTemplates, ...harbor.stops.map((s) => s.level)]
+    .map((l) => JSON.stringify(l.lanes)))
+  for (const [i, stop] of island.stops.entries()) {
+    const l = stop.level
+    assert.equal(tripFor(stop), island)
+    assert.ok(!layouts.has(JSON.stringify(l.lanes)))
+    layouts.add(JSON.stringify(l.lanes))
+    assert.ok(l.lanes.length <= 4 && l.lanes.every((row) => row.length <= 5))
+    assert.deepEqual(l.lanes.flat().map((q) => q.kind).sort(), l.order.flatMap((k) => [k, k, k]).sort())
+    const tickets = l.lanes.flat().filter((q) => q.ticket)
+    assert.equal(tickets.length, [1, 2, 3, 3, 5][i])
+    for (const q of tickets) assert.equal(q.kind, l.order[q.ticket! - 1])
+    assert.equal(audit(l).greedy, i === 0)
+
+    // Keep the entire state including historical parks and slot order. Continue
+    // past the loss dialog and also check all terminal states and hint paths.
+    const memo = new Map<string, { cost: number; wins: number }>()
+    function visit(s: State) {
+      const key = JSON.stringify(s)
+      const cached = memo.get(key)
+      if (cached) return cached
+      let cost = won(l, s) ? 0 : Infinity
+      let wins = Number(won(l, s))
+      for (const [lane, row] of l.lanes.entries()) {
+        const item = row[s.cursor[lane]]
+        const direct = item?.kind === l.order[s.truck]
+        const legal = !!item && s.truck >= l.locks[lane] &&
+          (!item.ticket || item.ticket === s.truck + 1) &&
+          (direct || (!item.fragile && !item.ticket && s.parked.length < l.capacity))
+        const next = move(l, s, lane)
+        assert.equal(!!next, legal)
+        if (!next) continue
+        const tail = visit(next)
+        cost = Math.min(cost, tail.cost + Number(!direct))
+        wins += tail.wins
+      }
+      const hint = solve(l, s)
+      assert.equal(hint?.parks ?? Infinity, cost)
+      if (hint) {
+        const end = hint.path.reduce((state, lane) => move(l, state, lane)!, s)
+        assert.ok(won(l, end))
+        assert.equal(end.parks - s.parks, cost)
+      }
+      memo.set(key, { cost, wins })
+      return { cost, wins }
+    }
+    const result = visit(start(l))
+    assert.equal(result.cost, l.par)
+    paths.push(result.wins)
+    console.log(stop.key, memo.size, 'states,', result.wins, 'solutions, par', result.cost)
+  }
+  assert.deepEqual(paths, [355, 116, 560, 1440, 3128])
+})
+
+test('three clears unlock the islands independently, with free play and all prefixes restorable', () => {
+  const db = storage()
+  let p = fresh()
+  for (let n = 1; n <= 3; n++) {
+    assert.equal(beginStop(p, island, island.stops[0]), null)
+    finish(p, n, 1)
+  }
+  assert.equal(beginStop(p, harbor, rescue), null)
+  p.tools = { hint: 0, undo: 0, slot: 0 }
+  p.coins = p.gems = 0
+  const initial = structuredClone(p)
+  for (const [i, stop] of island.stops.entries()) {
+    const { level } = stop
+    const { path } = solve(level, start(level))!
+    for (const later of island.stops.slice(i + 1)) assert.equal(beginStop(p, island, later), null)
+    let board = beginStop(p, island, stop)!
+    for (const [n, lane] of path.entries()) {
+      board.run.tip = lane
+      assert.ok(save(p, db))
+      p = load(db).progress
+      board = beginStop(p, island, stop)!
+      assert.deepEqual(board.run.path, path.slice(0, n))
+      assert.equal(board.run.tip, lane)
+      delete board.run.tip
+      board.run.path.push(lane)
+    }
+    assert.deepEqual(finishStop(p, harbor, board), {})
+    assert.deepEqual(finishStop(p, island, board), stop.reward)
+    assert.deepEqual(finishStop(p, island, board), {})
+    assert.ok(save(p, db))
+    p = load(db).progress
+    assert.deepEqual(p.stops![stop.key], { best: 3 })
+    const repeat = beginStop(p, island, stop)!
+    repeat.run.path = i === 0 ? lanes('222233111133') : path
+    assert.deepEqual(finishStop(p, island, repeat), {})
+    assert.equal(best(p, stop), 3)
+  }
+  const { stops, ...after } = p
+  assert.equal(Object.keys(stops!).length, 5)
+  assert.deepEqual(after, { ...initial, coins: 250, gems: 5 })
+})
+
+test('island restart and corrupted ticket logs cannot disturb another island, harbor or the active game', () => {
+  const [shell, palm] = island.stops
+  for (const key of [9, '2027-01-01']) {
+    const db = storage()
+    const p = ready()
+    p.active = { key, path: [], extra: 1 }
+    beginStop(p, harbor, rescue)!.run.path = lanes('112')
+    const first = beginStop(p, island, shell)!
+    first.run.path = lanes('222233111133')
+    assert.deepEqual(finishStop(p, island, first), { coins: 30 })
+    const bad = beginStop(p, island, shell)!
+    bad.run.path = [0]
+    assert.equal(checkpoint(p, shell), null)
+    assert.deepEqual(finishStop(p, island, bad), {})
+    const retry = beginStop(p, island, shell)!
+    retry.run.path = lanes('322')
+    beginStop(p, island, palm)!.run.path = lanes('123')
+    assert.ok(save(p, db))
+    db.setItem('parcel-parade:save', 'broken')
+    const saved = load(db)
+    assert.equal(saved.status, 'recovered')
+    const q = saved.progress
+    assert.deepEqual(beginStop(q, island, palm, true)?.run.path, [])
+    assert.deepEqual(checkpoint(q, shell)?.run.path, lanes('322'))
+    assert.deepEqual(checkpoint(q, rescue)?.run.path, lanes('112'))
+    assert.deepEqual(resolve(q.active, unlocked(q))?.run, p.active)
+    const improved = beginStop(q, island, shell)!
+    improved.run.path = lanes('322223113113')
+    assert.deepEqual(finishStop(q, island, improved), {})
+    assert.equal(best(q, shell), 3)
+    assert.equal(q.coins, 30)
+  }
 })

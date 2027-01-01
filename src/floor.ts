@@ -1,4 +1,4 @@
-import { harbor } from './trips.ts'
+import { island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
 import { btn, modal, rewards, round, speaker } from './lobby.ts'
@@ -10,13 +10,18 @@ const toolNames = { undo: '되돌리기', hint: '힌트', slot: '임시 칸' }
 export const blockText = {
   empty: '소포를 모두 보낸 줄이에요.',
   locked: '표시된 대수만큼 트럭을 더 보내세요.',
+  ticket: '노란 번호표와 트럭 번호가 같을 때만 실을 수 있어요.',
   fragile: '유리잔 표시가 있으면 트럭에 바로 실어야 해요.',
   full: '대기 칸이 꽉 찼어요. 트럭과 같은 기호를 찾아보세요.',
 }
 
 function tip({ state: s, level: l, run, stop }: Board) {
   if (run.tip !== undefined) return `힌트 · 왼쪽에서 ${run.tip + 1}번째 줄을 누르세요.`
-  if (stop) return stop.coach(s)
+  if (stop) {
+    const due = l.lanes.findIndex((row, i) => row[s.cursor[i]]?.ticket === s.truck + 1)
+    if (due !== -1) return `${s.truck + 1}번 트럭이 왔어요! ${due + 1}번 줄의 노란 번호표를 확인하세요.`
+    return stop.coach(s)
+  }
   if (l.id === 1) {
     if (!run.path.length) return '맨 위 하트 소포를 눌러 트럭에 실어 보세요.'
     if (s.truck === 0 && s.parked.length === 0) return `하트 ${3 - s.loaded}개를 더 실으면 트럭이 출발해요.`
@@ -44,21 +49,15 @@ function lane(l: Level, s: State, i: number) {
   const front = list[0]
   const status = blocked(l, s, i)
   const send = front?.kind === l.order[s.truck]
-  const caption =
-    wait > 0
-      ? `${icon('lock')}${wait}대`
-      : !front
-        ? '완료'
-        : status === 'fragile'
-          ? '직송만'
-          : send
-            ? '▲ 적재'
-            : status === 'full'
-              ? '가득 참'
-              : '대기'
+  let caption = send ? '▲ 적재' : '대기'
+  if (wait > 0) caption = `${icon('lock')}${wait}대`
+  else if (!front) caption = '완료'
+  else if (status === 'ticket') caption = `${front.ticket}번 전용`
+  else if (status === 'fragile') caption = '직송만'
+  else if (status === 'full') caption = '가득 참'
   const aria =
     `${i + 1}번 줄. ${wait > 0 ? `트럭 ${wait}대 후 열림. ` : status ? blockText[status] : send ? '바로 적재' : '대기'} ` +
-    list.map((q) => (q.fragile ? '직송 전용 ' : '') + symbols[q.kind]).join(', ')
+    list.map((q) => (q.ticket ? q.ticket + '번 트럭 전용 ' : q.fragile ? '직송 전용 ' : '') + symbols[q.kind]).join(', ')
   return {
     list,
     aria,
@@ -68,6 +67,8 @@ function lane(l: Level, s: State, i: number) {
 }
 export function floor(board: Board, p: Progress) {
   const { run, level: l, state: s, stop } = board
+  const trip = stop && tripFor(stop)
+  const numbered = trip === island
   const done = s.truck === l.order.length
   const current = done ? s.truck - 1 : s.truck
   const count = done ? 3 : s.loaded
@@ -76,14 +77,21 @@ export function floor(board: Board, p: Progress) {
   const rows = Math.max(...l.lanes.map((row) => row.length))
   const order = l.order.slice(s.truck + 1)
   const restored = run.path.length > 0
-  return `<section class="game ${stop ? 'port ' + stop.key : ''} ${done ? 'complete' : ''}">
-    <header>${stop ? round('harbor', 'back', '항구 지도로') : round('home', 'back', '홈으로')}${speaker()}<h2>${stop?.title ?? label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
+  const truckLabel = numbered
+    ? `<span class="truck-no">${current + 1}번 트럭</span>`
+    : `${current + 1} / ${l.order.length}대`
+  const last = done ? '모두 출발' : '마지막 트럭'
+  const upcoming = order.map((k, i) => numbered ? `<span>${badge(k)}${current + i + 2}</span>` : badge(k))
+  const names = order.map((k, i) => (numbered ? current + i + 2 + '번 ' : '') + symbols[k])
+  const scene = !stop ? '' : numbered ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
+  return `<section class="game ${trip ? 'port ' + trip.id + ' ' + stop?.key : ''} ${done ? 'complete' : ''}">
+    <header>${trip ? round(trip.id, 'back', trip.place + ' 지도로') : round('home', 'back', '홈으로')}${speaker()}<h2>${stop?.title ?? label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
-      <div class="road">${truck(target, p.skin.truck, count)}<b>${current + 1} / ${l.order.length}대</b></div>
+      <div class="road">${truck(target, p.skin.truck, count)}<b>${truckLabel}</b></div>
       <div class="cargo">
         <div class="target" aria-live="polite">${badge(target)}<strong>${symbols[target]}</strong> <b>${count} / 3</b></div>
-        <div class="order" role="img" aria-label="${order.length ? '다음 트럭 ' + order.map((k) => symbols[k]).join(', ') : done ? '모두 출발' : '마지막 트럭'}">
-          ${order.length ? `다음 ${order.map((k) => badge(k)).join('')}` : done ? '모두 출발' : '마지막 트럭'}</div>
+        <div class="order" role="img" aria-label="${order.length ? '다음 트럭 ' + names.join(', ') : last}">
+          ${order.length ? '다음 ' + upcoming.join('') : last}</div>
       </div>
     </div>
     <div class="parking"><b>대기 칸<small>누적 ${s.parks}회</small></b><span class="slots">
@@ -96,7 +104,7 @@ export function floor(board: Board, p: Progress) {
         return btn(
           `lane:${i}`,
           `<span class="cap">${run.tip === i ? icon('hint') + '여기' : caption}</span>
-        <span class="belt">${list.map((q) => parcel(q.kind, p.skin.box, q.fragile)).join('')}</span>
+        <span class="belt">${list.map((q) => parcel(q.kind, p.skin.box, q.fragile, q.ticket)).join('')}</span>
         <span class="axle">${i + 1}</span>`,
           `lane ${style} ${run.tip === i ? 'lit' : ''}`,
           aria,
@@ -104,13 +112,13 @@ export function floor(board: Board, p: Progress) {
         )
       })
       .join('')}</div>
-    <div class="coach" role="status">${stop ? objective(stop.key, s, p.skin.truck) : ''}${done ? '마지막 트럭이 출발했어요!' : tip(board)}</div>
+    <div class="coach" role="status">${scene}${done ? '마지막 트럭이 출발했어요!' : tip(board)}</div>
     <footer>${
-      stop
+      trip
         ? `
       ${btn('undo', icon('undo') + '되돌리기', 'tool', '무료로 한 수 되돌리기', !restored)}
       ${btn('hint', icon('hint') + '무료 힌트', 'tool', '', run.tip !== undefined)}
-      ${btn('harbor', icon('levels') + '항구 지도', 'tool')}`
+      ${btn(trip.id, icon('levels') + trip.place + ' 지도', 'tool')}`
         : (['undo', 'hint', 'slot'] as const)
             .map((k) =>
               btn(
@@ -127,16 +135,26 @@ export function floor(board: Board, p: Progress) {
 }
 
 export function loss({ level: l, state: s, stop }: Board, p: Progress) {
-  if (stop)
+  if (stop) {
+    const trip = tripFor(stop)
+    const missed = l.lanes
+      .flatMap((row, i) => row.slice(s.cursor[i]))
+      .find((q) => q.ticket && q.ticket <= s.truck)
+    const reason = missed
+      ? `${missed.ticket}번 소포를 남겨 두고 트럭이 떠났어요. 번호표가 붙은 소포를 먼저 실어 보세요.`
+      : trip === island && s.parked.length === l.capacity
+        ? '대기 칸이 꽉 찼어요. 한 수 되돌려서 다른 줄을 골라 보세요.'
+        : stop.coach(s)
     return modal(
       '배송이 막혔어요',
       `<div class="resultIcon">${icon('lock')}</div>
-    <p>${stop.title} · ${stop.coach(s)}</p>
+    <p>${stop.title} · ${reason}</p>
     ${btn('undo', icon('undo') + '무료로 한 수 되돌리기', 'primary wide')}
     ${btn('retry', '무료로 다시 도전', 'wide')}
-    ${btn('harbor', '항구 지도로', 'plain wide')}`,
+    ${btn(trip.id, trip.place + ' 지도로', 'plain wide')}`,
       false,
     )
+  }
   const rescue = !s.extra && p.tools.slot > 0 && solve(l, { ...s, extra: 1 })
   return modal(
     '배송이 막혔어요',
@@ -153,20 +171,22 @@ export function win(board: Board, r: Reward) {
   const { level: l, state: s, run } = board
   if (board.stop) {
     const stop = board.stop
-    const next = harbor.stops[harbor.stops.indexOf(stop) + 1]
+    const trip = tripFor(stop)
+    const next = trip.stops[trip.stops.indexOf(stop) + 1]
     const first = Object.keys(r).length > 0
     return modal(
-      next ? stop.title + ' 성공!' : '달빛 항구 배송 완료!',
+      next ? stop.title + ' 성공!' : trip.title + ' 배송 완료!',
       `<div class="stamp-prize">${stamp(stop.stamp, true)}
         <div>${stars(rating(l, s))}<br>대기 ${s.parks}회 / 목표 ${l.par}회</div>
       </div>
       <p>${stop.result}</p>
       <div class="bounty">${first ? stop.stamp + ' 도장 ' + rewards(r) : '이미 받은 도장이에요.'}</div>
-      ${next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn('harbor', '항구 도장 모아 보기', 'primary wide')}
-      <div class="pair">${btn('retry', '다시 도전')}${next ? btn('harbor', '항구 지도') : btn('home', '홈으로')}</div>`,
+      ${next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn(trip.id, trip.place + ' 도장 모아 보기', 'primary wide')}
+      <div class="pair">${btn('retry', '다시 도전')}${next ? btn(trip.id, trip.place + ' 지도') : btn('home', '홈으로')}</div>`,
       false,
     )
   }
+  const unlocked = trips.find((trip) => trip.opensAfter === run.key)
   const more = typeof run.key === 'number' && run.key < 48
   return modal(
     l.id === 48 ? '전 노선 배송 완료!' : '배송 완료!',
@@ -176,7 +196,7 @@ export function win(board: Board, r: Reward) {
     <p>대기 ${s.parks}회 / 목표 ${l.par}회${s.extra ? ' · 임시 칸 사용' : ''}</p>
     <div class="bounty">${Object.keys(r).length ? rewards(r) : '오늘의 보상을 이미 받았어요.'}</div>
     ${more ? btn('next', `${icon('play')}다음 스테이지`, 'primary wide') : btn('levels', l.id === 48 ? '노선도에서 별 모으기' : '노선도로', 'primary wide')}
-    ${run.key === harbor.opensAfter ? btn('harbor', '달빛 항구 도전하기', 'wide aqua') : ''}
+    ${unlocked ? btn(unlocked.id, unlocked.title + ' 도전하기', 'wide aqua') : ''}
     <div class="pair">${btn('retry', '다시 도전')}${btn('home', '홈으로')}</div>`,
     false,
   )
