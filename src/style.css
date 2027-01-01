@@ -2524,6 +2524,50 @@ footer {
 .master-result.earned { background: #fff0b3; color: #6f4503; }
 .maze-map { display: block; width: 100%; }
 
+/* Keep Close in reach even when larger text makes the rules scroll. */
+.modal:has(.master-guide) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 12px 4% 16px;
+  gap: 8px;
+}
+.master-guide {
+  display: grid;
+  gap: 6px;
+  overflow-y: auto;
+}
+.master-guide:focus-visible { outline: 3px solid var(--ink); }
+.master-guide + .wide { margin: 0; }
+.master-guide p {
+  margin: 0;
+  line-height: 1.35;
+}
+.master-guide .ticket-rule {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+}
+.master-guide .chilled { background: #c8edff; }
+.master-guide .parcel { width: 44px; }
+.master-guide .ic { width: 44px; height: 30px; }
+@media (max-height: 670px) {
+  .master-guide p { font-size: 14px; }
+}
+@media (max-height: 450px) and (min-width: 480px) {
+  .modal:has(.master-guide) {
+    max-width: 720px;
+    grid-template: auto minmax(0, 1fr) / 1fr auto;
+    padding: 7px 2% 10px;
+  }
+  .modal:has(.master-guide) h2 { align-self: center; }
+  .master-guide { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; row-gap: 4px; }
+  .master-guide + .wide { grid-area: 1 / 2; min-width: 76px; }
+  .master-guide .ticket-rule { padding: 4px 6px; }
+  .master-guide :is(.parcel, .ic) { width: 38px; }
+  .master-guide p:last-child, .master-guide p:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
+}
+
 .expert-next {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -130,14 +130,18 @@ function expertShortcut(p: Progress, trip: Trip) {
   </div>`
 }
 
-// Examples come from the printed manifest only, never the player's moves.
-function tacticCards(stop: Stop, skin: number) {
-  const { lanes, locks, splitParking } = stop.level
-  const parcels = lanes.flat()
+// Both guides use the printed manifest only, never the player's moves.
+function ruleExamples(stop: Stop) {
+  const parcels = stop.level.lanes.flat()
   const number = Math.min(...parcels.map(q => q.ticket ?? Infinity))
   const tickets = parcels.filter(q => q.ticket === number)
-  const ticket = tickets[0]
   const cold = parcels.find(q => q.cold)!
+  return { parcels, number, tickets, ticket: tickets[0], cold }
+}
+
+function tacticCards(stop: Stop, skin: number) {
+  const { locks, splitParking } = stop.level
+  const { parcels, number, tickets, ticket, cold } = ruleExamples(stop)
   const ordinary = parcels.find(q => !q.ticket && !q.cold && !q.fragile)!
   const glass = parcels.find(q => q.fragile && q.kind === ticket.kind)
   const card = (image: string, title: string, text: string) =>
@@ -432,8 +436,25 @@ export function resultModal(title: string, recap: string, actions: string) {
   return modal(title, `<div class="recap">${recap}</div><div class="result-actions">${actions}</div>`, false)
 }
 
+function masterInstructions(stop: Stop) {
+  const { parcels, number, ticket, cold } = ruleExamples(stop)
+  const glass = parcels.find(q => q.fragile)!
+  const { locks, splitParking, par } = stop.level
+  return modal(stop.title + ' 배송 방법', `
+    <div class="manual master-guide" role="region" aria-label="배송 규칙" tabindex="0">
+      <p>맨 위 소포를 눌러요. 같은 기호 3개면 출발! 대기 소포는 차례가 오면 자동으로 실려요.</p>
+      <p class="ticket-rule">${parcel(ticket.kind, 0, ticket)}<span><b>${number}번 표</b>가 붙은 ${symbols[ticket.kind]} 소포는 ${number}번 트럭에만 실어요.</span></p>
+      <p class="ticket-rule chilled">${parcel(cold.kind, 0, cold)}<span><b>눈꽃</b>은 대기시킨 뒤 두 수 안에 실어요. 생각할 때는 녹지 않아요.</span></p>
+      <p class="ticket-rule">${parcel(glass.kind, 0, glass)}<span><b>유리잔</b>은 대기할 수 없어요. 맞는 트럭에 바로 실어요.</span></p>
+      ${locks.some(Boolean) ? `<p class="ticket-rule">${icon('lock')}<span><b>자물쇠</b>에 적힌 대수만큼 트럭이 떠나면 그 줄이 열려요.</span></p>` : ''}
+      ${splitParking ? '<p class="ticket-rule chilled"><span><b>전용 대기 칸</b>은 일반과 냉장(눈꽃) 한 칸씩이에요. 바꿔 쓸 수 없어요.</span></p>' : ''}
+      <p>자동 위험 예고는 없어요. <b>대기 ${par}회</b>면 별 3개! 새 판에서 힌트·되돌리기·한 수 연습 없이 달성하면 <b>무도구 메달</b>도 받아요. 도움말은 언제든 봐도 돼요.</p>
+    </div>`)
+}
+
 export function instructions(stop?: Stop) {
   const trip = stop && tripFor(stop)
+  if (stop && trip === master) return masterInstructions(stop)
   if (trip === frost)
     return modal(
       '눈꽃 창고 배송 방법',
@@ -444,16 +465,15 @@ export function instructions(stop?: Stop) {
         <p>대기 목표를 지키면 별 3개예요. 힌트와 되돌리기는 무료예요. 되돌리면 남은 수도 돌아와요.</p>
       </div>`,
     )
-  if (isExpert(trip))
+  if (trip === observatory)
     return modal(
-      trip!.title + ' 배송 방법',
+      trip.title + ' 배송 방법',
       `<div class="manual island-guide">
         <p>맨 위 소포를 눌러 같은 기호 세 개를 실으면 트럭이 떠나요. 다른 기호는 대기 칸에 뒀다가 자동으로 실어요.</p>
         <p class="ticket-rule">${parcel(3, 0, { ticket: 1 })}<b>노란 번호표</b><br>같은 번호의 트럭에만 실어요. 기호가 같아도 다음 트럭으로 미룰 수 없어요.</p>
         <p class="ticket-rule">${parcel(0, 0, { cold: true })}<b>눈꽃 소포</b><br>대기시킨 뒤 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.</p>
         <p class="ticket-rule">${parcel(2, 0, { fragile: true })}<b>유리잔 소포</b><br>대기 칸에 둘 수 없어요. 맞는 트럭이 오면 바로 실으세요.</p>
-        ${stop?.level.splitParking ? '<p><b>전용 대기 칸</b> · 일반 소포는 일반 칸, 눈꽃 소포는 냉장 칸만 사용할 수 있어요. 한쪽이 비어 있어도 다른 종류로 채울 수 없어요. 트럭에 바로 싣는 것은 그대로 가능해요.</p>' : ''}
-        <p>${trip === master ? '마스터에서는 자동 위험 예고를 끄고 실제 막힐 때만 실패를 알려요. 다음 트럭과 번호표를 몇 수 앞서 확인하세요. 무료 힌트나 한 수 연습은 언제든 사용할 수 있어요. 새 판에서 힌트·되돌리기·한 수 연습 없이 목표 대기를 맞추면 무도구 메달을 받아요. 도구를 써도 별과 도장은 그대로 받을 수 있어요.' : '빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요.'} 대기 목표를 지키면 별 3개예요.</p>
+        <p>빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요. 대기 목표를 지키면 별 3개예요.</p>
       </div>`,
     )
   if (trip === island)

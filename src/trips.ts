@@ -292,6 +292,12 @@ export const observatory: Trip = {
 // Master dispatchers get no unsolicited solvability forecasts. The manifest,
 // deadlines and all tools stay visible; the rating is earned by planning.
 const masterCoach = (capacity: number) => (s: State) => `대기 칸 ${capacity - s.parked.length}개 남음 · 트럭 ${s.truck + 1}번 · 앞으로 세 수를 생각해 보세요.`
+function splitCoach(s: State, locked = false) {
+  const ambient = s.parked.some((_, i) => s.chill?.[i] == null)
+  const cold = s.chill?.some(n => n !== null)
+  const rule = locked ? '트럭 한 대가 떠나면 잠금이 풀려요.' : '두 칸은 서로 바꿔 쓸 수 없어요.'
+  return `일반 ${ambient ? '사용 중' : '비었음'} · 냉장 ${cold ? '사용 중' : '비었음'} · ${rule}`
+}
 export const master: Trip = {
   id: 'master',
   title: '미궁 물류센터',
@@ -332,14 +338,14 @@ export const master: Trip = {
       key: 'maze-segregation', title: '분리 적재실', stamp: '분리대',
       mission: '대기 두 칸은 일반·냉장 전용이에요. 빈칸이 보여도 같은 종류를 연달아 둘 수 없어요.',
       result: '두 전용 대기 칸을 모두 활용했어요. 다음 구역은 잠금까지 있어요!',
-      coach: (s) => `일반 ${s.parked.some((_, i) => s.chill?.[i] == null) ? '사용 중' : '비었음'} · 냉장 ${s.chill?.some(n => n !== null) ? '사용 중' : '비었음'} · 두 칸은 서로 바꿔 쓸 수 없어요.`,
+      coach: splitCoach,
       level: { ...decode('123140 2 0000 6 1#1C#2 *1D*4*1 #340*04 *2113#6', -21), splitParking: true }, reward: {},
     },
     {
       key: 'maze-coldgate', title: '이중 냉장 관문', stamp: '이중냉장',
       mission: '일반·냉장 전용 칸과 잠긴 줄을 함께 계획하세요. 기호가 맞아도 아래 소포를 확인!',
       result: '마지막 냉장 관문을 통과했어요. 미궁 7곳을 정복했어요!',
-      coach: (s) => `일반 ${s.parked.some((_, i) => s.chill?.[i] == null) ? '사용 중' : '비었음'} · 냉장 ${s.chill?.some(n => n !== null) ? '사용 중' : '비었음'} · 잠금과 다음 트럭을 확인하세요.`,
+      coach: (s) => splitCoach(s, s.truck === 0),
       level: { ...decode('310214 2 0010 6 1DB*4 *1331 *2AC4*4 0*011#4', -22), splitParking: true }, reward: {},
     },
   ],

@@ -3,6 +3,8 @@ import test from 'node:test'
 import { audit } from '../scripts/audit.ts'
 import { atlas } from '../src/atlas.ts'
 import { practiceDialog } from '../src/floor.ts'
+import { instructions } from '../src/lobby.ts'
+import { parcel, symbols } from '../src/art.ts'
 import { practice } from '../src/practice.ts'
 import { fresh, isProgress } from '../src/progress.ts'
 import { bayCargo, bayFor, blocked, masterFailed, move, replay, solve, start, won, type Level, type State } from '../src/puzzle.ts'
@@ -11,6 +13,36 @@ import { beginStop, best, checkpoint, finishStop, master, observatory, cleanMast
 import { beginWeekly } from '../src/weekly.ts'
 
 function lanes(s: string) { return Array.from(s, n => Number(n)-1) }
+
+test('master help illustrates this manifest and only its rules, without offering a move', () => {
+  for (const stop of master.stops) {
+    const { lanes, locks, splitParking, par } = stop.level
+    const help = instructions(stop)
+    const items = lanes.flat()
+    for (const mark of ['ticket', 'cold', 'fragile'] as const) {
+      assert.ok(items.some(q => q[mark] && help.includes(parcel(q.kind, 0, q))), stop.title + ' ' + mark)
+    }
+    const first = Math.min(...items.map(q => q.ticket ?? Infinity))
+    assert.ok(help.includes(`${symbols[stop.level.order[first - 1]]} 소포는 ${first}번 트럭에만`))
+    assert.equal(help.includes('자물쇠'), locks.some(Boolean))
+    assert.equal(help.includes('전용 대기 칸'), !!splitParking)
+    assert.ok(help.includes(`대기 ${par}회`))
+    assert.deepEqual(help.match(/data-act="[^"]+"/g), ['data-act="close"'])
+    assert.doesNotMatch(help, /번 줄/)
+  }
+})
+
+test('the last master stops referring to the lock when it opens', () => {
+  const stop = master.stops[6]
+  const level = stop.level
+  const path = solve(level, start(level))!.path
+  for (let i = 0; i < path.length; i++) {
+    const state = replay(level, path.slice(0, i))!
+    const message = stop.coach(state)
+    assert.equal(message.includes('잠금'), level.locks.some(limit => limit > state.truck))
+    assert.match(message, /일반 .*냉장 /)
+  }
+})
 
 /** Exact search over the state DAG. Greedy means uniform choice among matching
  * legal heads (or all legal heads if nothing matches), never looking ahead.
