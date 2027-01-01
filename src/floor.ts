@@ -10,6 +10,27 @@ import { label, rating, type Board } from './run.ts'
 import type { Progress, Reward } from './progress.ts'
 
 const toolNames = { undo: '되돌리기', hint: '힌트', slot: '임시 칸' }
+
+// Describe the settled move, including any partial load after a chain.
+export function departure(l: Level, before: State, after: State, lane: number) {
+  const sent = l.order.slice(before.truck, after.truck)
+  if (!sent.length) return
+  const automatic = before.parked.length - after.parked.length
+  const chain = sent.length > 1
+  const source = `${lane + 1}번 줄의 소포로 ${symbols[sent[0]]} 트럭을 채웠어요.`
+  const result = chain ? `대기 중인 ${symbols[sent[1]]} 소포 3개가 자동으로 실려 한 수에 ${sent.length}대가 출발했어요.` : ''
+  let target = `트럭 ${after.truck}대가 모두 출발했어요.`
+  if (!won(l, after)) {
+    const truck = `${after.truck + 1}번 ${symbols[l.order[after.truck]]} 트럭`
+    target = after.loaded ? `${truck}에 ${after.loaded}개를 자동으로 실었어요. ${3 - after.loaded}개 더 필요해요.`
+      : `다음은 ${truck}이에요.`
+  }
+  const description = [source, result, target].filter(Boolean).join(' ')
+  const ribbon = chain && won(l, after) ? `<div class="delivery-chain" aria-hidden="true">
+    ${sent.map(badge).join(' → ')} <b>한 수에 ${sent.length}대!</b>자동 적재 ${automatic}개</div>` : ''
+  return { count: sent.length, automatic, description, ribbon }
+}
+
 function bay(l: Level, s: State, i: number, skin: number) {
   const index = bayCargo(l, s, i)
   const occupied = index >= 0

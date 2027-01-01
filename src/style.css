@@ -710,12 +710,22 @@ footer,
 }
 .transfer {
   position: absolute;
+  z-index: 4;
   inset: 3px auto auto;
   background: var(--ink);
   color: white;
   border-radius: 10px;
   padding: 3px 6px;
   font-size: 14px;
+  pointer-events: none;
+  animation: transfer 1.15s ease-out forwards;
+}
+.transfer.chain {
+  color: var(--gold);
+}
+@keyframes transfer {
+  0%, 75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
 }
 .road .truck {
   width: 91%;
@@ -1150,13 +1160,63 @@ footer {
 .complete .road .truck {
   opacity: 0;
 }
+#departure {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Hidden result buttons must not catch another conveyor tap. */
+@keyframes arrival {
+  from {
+    opacity: 0;
+    pointer-events: none;
+  }
+  to {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .screen:has(.complete) + .shade {
-  animation-delay: 0.18s;
-  animation-fill-mode: both;
+  animation: arrival 0.16s ease-out var(--arrival, 0s) both;
 }
 .screen:has(.complete) + .shade .modal {
-  animation-delay: 0.18s;
+  animation-delay: var(--arrival, 0s);
   animation-fill-mode: both;
+}
+.recap :is(.seal, .stars, .weekly-sum) {
+  animation: deliver .36s ease-out var(--arrival, 0s);
+}
+@keyframes deliver {
+  0% { scale: .72; }
+  65% { scale: 1.1; }
+}
+.delivery-chain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 14px;
+}
+.delivery-chain b {
+  margin-inline: 3px;
+  color: var(--gold);
+}
+.delivery-chain .badge {
+  width: 21px;
+}
+@media (orientation: landscape) and (max-width: 540px) {
+  .delivery-chain { gap: 2px; padding-inline: 2px; }
+  .delivery-chain .badge { width: 17px; }
+  .delivery-chain b { margin-inline: 1px; }
 }
 .tool.many .ic {
   transform: translateX(-25%);
@@ -1164,7 +1224,7 @@ footer {
 .tool.many b {
   font-size: 12px;
 }
-.fly .parcel {
+.fly .parcel, .fly .truck {
   height: 100%;
 }
 .fly,
@@ -1460,24 +1520,6 @@ footer {
   gap: 12px;
   align-items: center;
 }
-/* Keep the result buttons from catching taps during the second departure. */
-@keyframes arrival {
-  from {
-    opacity: 0;
-    pointer-events: none;
-  }
-  to {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
-.screen:has(.harbor-ferry.complete, .sky-comet.complete) + .shade {
-  animation: arrival 0.16s ease-out 0.62s both;
-}
-.screen:has(.harbor-ferry.complete, .sky-comet.complete) + .shade .modal {
-  animation-delay: 0.62s;
-}
-
 /* Island mail */
 .island-entry {
   background: linear-gradient(#177e8f, #0f566f);

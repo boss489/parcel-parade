@@ -132,6 +132,14 @@ export async function playHarbor({ page, url, tap, read, screen, resize, complet
     assert.deepEqual(await read(), before)
     for (const [j, index] of path.slice(0, -1).entries()) {
       await lane(index)
+      if (i === 2 && j === 11) {
+        assert.match(await page.locator('#departure').textContent() ?? '', /번개.*물방울 소포 3개.*2대.*5번 하트/)
+        assert.equal(await page.locator('.transfer').innerText(), '2대 연쇄 출발')
+      }
+      if (i === 2 && j === 12) {
+        assert.equal(await page.locator('#departure').textContent(), '')
+        assert.deepEqual(checkpoint(await read(), stop)?.run.path, path.slice(0, 13))
+      }
       if (i === 0 && j === 4) {
         assert.match(await page.locator('.coach').innerText(), /길이 열렸어요/)
         await screen('port-open-gate-320')
@@ -157,6 +165,13 @@ export async function playHarbor({ page, url, tap, read, screen, resize, complet
     await tap(buttons[i])
     assert.deepEqual(await read(), saved)
     await lane(path.at(-1)!)
+    if (i === 2) {
+      const modal = page.getByRole('dialog')
+      assert.equal(await modal.getAttribute('aria-describedby'), 'last-delivery')
+      assert.match(await page.locator('#last-delivery').textContent() ?? '', /하트.*별 소포 3개.*2대.*6대/)
+      assert.equal(await page.locator('#departure').textContent(), '')
+      await screen('port-chain-result', ['retry', 'harbor'])
+    }
     await page.locator('.stamp-prize').waitFor()
     await page.waitForTimeout(i === 2 ? 1000 : 550)
     await screen(stop.key + '-win', ['retry', 'harbor'])
@@ -177,7 +192,10 @@ export async function playHarbor({ page, url, tap, read, screen, resize, complet
     }
     assert.match(await page.locator('.bounty').innerText(), /이미/)
     if (i === 2) {
-      assert.equal(await page.locator('.fly').count(), 0)
+      assert.match(await page.locator('.delivery-chain').innerText(), /한 수에 2대!.*자동 적재 3개/s)
+      assert.equal(await page.locator('.fly, .fleck').count(), 0)
+      assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+      await screen('port-chain-still', ['retry', 'harbor'])
       await page.emulateMedia({ reducedMotion: 'no-preference' })
     }
     assert.deepEqual(await read(), cleared)

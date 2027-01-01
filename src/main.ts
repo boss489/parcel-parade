@@ -29,10 +29,13 @@ import { label, rating, resolve, today, type Board, type Run } from './run.ts'
 import { checkFiles, initOffline, manageFiles, paintOffline } from './offline.ts'
 import { btn, lobby, offlineDialog, instructions, tactics, checkout, modal, page, type Tab, type Page } from './lobby.ts'
 import { blockText, practice } from './practice.ts'
-import { floor, loss, practiceDialog, win } from './floor.ts'
+import { departure, floor, loss, practiceDialog, win } from './floor.ts'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const toast = document.querySelector<HTMLElement>('#toast')!
+const announcement = document.querySelector<HTMLElement>('#departure')!
+const truckGap = 300
+const arrivalDelay = (count: number) => 260 + (count - 1) * truckGap
 const initial = load()
 let p = initial.progress
 let route: Page = 'home'
@@ -82,7 +85,25 @@ function warning() {
   return ''
 }
 
-function render(keep = false) {
+// The live region survives board renders. On a win the focused dialog
+// owns the explanation instead, so it is announced only once.
+function showDeparture(delivery?: ReturnType<typeof departure>) {
+  announcement.textContent = dialog ? '' : delivery?.description ?? ''
+  if (!delivery) return
+  if ($('.complete')) {
+    $('.shade')!.style.setProperty('--arrival', arrivalDelay(delivery.count) + 'ms')
+    $('.recap')!.insertAdjacentHTML('afterbegin',
+      `<span id="last-delivery" hidden>${delivery.description}</span>${delivery.ribbon}`)
+    $('.modal')!.setAttribute('aria-describedby', 'last-delivery')
+  } else if (delivery.automatic && !dialog) {
+    const badge = document.createElement('span')
+    badge.className = delivery.count > 1 ? 'transfer chain' : 'transfer'
+    badge.textContent = delivery.count > 1 ? `${delivery.count}대 연쇄 출발` : '자동 적재 +' + delivery.automatic
+    $('.road')!.append(badge)
+  }
+}
+
+function render(keep = false, delivery?: ReturnType<typeof departure>) {
   const scroll = keep ? $('.scroll')?.scrollTop : 0
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.act : ''
   document.body.classList.toggle('still', !motion())
@@ -95,6 +116,7 @@ function render(keep = false) {
   const error = warning()
   const banner = error ? btn('storage', '저장 중단 · 자세히 보기', 'warning', error) : ''
   app.innerHTML = `<div class="screen" ${dialog ? 'inert' : ''}>${banner}${html}</div>${dialog}`
+  showDeparture(delivery)
   if (route === 'home' || route === 'settings') paintOffline()
   syncBackButton()
   const area = $('.scroll')
@@ -220,7 +242,7 @@ function fly(html: string, from: DOMRect, to: DOMRect, delay = 0) {
   piece.innerHTML = html
   piece.style.cssText =
     'left:' + from.x + 'px;top:' + from.y + 'px;width:' + from.width + 'px;height:' + from.height + 'px;'
-  document.body.append(piece)
+  $('.screen')!.append(piece)
   const x = to.x + to.width * 0.4 - from.x - from.width * 0.5,
     y = to.y + to.height * 0.5 - from.y - from.height * 0.5
   const flight = piece.animate(
@@ -233,23 +255,24 @@ function fly(html: string, from: DOMRect, to: DOMRect, delay = 0) {
   )
   flight.onfinish = () => piece.remove()
 }
-function burst(x: number, y: number, count: number) {
+function burst(x: number, y: number, count: number, delay = 0) {
+  const screen = $('.screen')!
   for (let i = 0; i < count; i++) {
     const fleck = document.createElement('i')
     fleck.className = 'fleck'
     fleck.style.cssText = `left:${x}px;top:${y}px;background:${['#ffbd32', '#ff7569', '#26c7a3', '#6ccfff'][i % 4]}`
-    document.body.append(fleck)
+    screen.append(fleck)
     const ang = (2 * Math.PI * i) / count,
       d = count > 10 ? 105 + Math.random() * 80 : 28
     fleck.animate(
       [
-        { transform: 'scale(.2)' },
+        { transform: 'scale(0)' },
         {
           transform: `translate(${Math.cos(ang) * d}px,${Math.sin(ang) * d + 20}px) rotate(${i * 97}deg)`,
           opacity: 0,
         },
       ],
-      { duration: count > 10 ? 840 : 370, easing: 'ease-out' },
+      { duration: count > 10 ? 840 : 370, delay, fill: 'backwards', easing: 'ease-out' },
     ).onfinish = () => fleck.remove()
   }
 }
@@ -273,11 +296,10 @@ function tap(i: number) {
   const next = move(l, s, i)!
   const from = lane.querySelector('.piece')!.getBoundingClientRect()
   const bays = [...app.querySelectorAll('.bay')].map((b) => b.getBoundingClientRect())
-  const target = $('.road .truck')!.getBoundingClientRect()
   const current = l.lanes[i][s.cursor[i]]
   const parked = next.parks > s.parks
   const destinationBay = parkingBay(l, s, current)
-  const departed = next.truck > s.truck
+  const delivery = departure(l, s, next, i)
   const end = won(l, next)
   run.path.push(i)
   delete run.tip
@@ -300,67 +322,59 @@ function tap(i: number) {
   } else if (stuck(board)) dialog = loss(board, p)
   commit()
   sound.play(parked ? 'paper' : 'box', i)
-  if (departed) sound.play(end ? 'finish' : 'score')
-  vibrate(end ? [22, 35, 35] : departed ? 24 : 10)
-  if (motion()) {
-    fly(parcel(current.kind, p.skin.box, current), from, parked ? bays[destinationBay] : target)
-    if (departed) {
-      const remaining = [...next.parked]
-      let delay = 85
-      s.parked.forEach((kind, j) => {
-        const at = remaining.indexOf(kind)
-        if (at >= 0) remaining.splice(at, 1)
-        else {
-          fly(parcel(kind, p.skin.box, { cold: !!s.chill?.[j] }), bays[bayFor(l, s, j)], target, delay)
-          delay += 45
-        }
-      })
-      for (let index = s.truck; index < next.truck; index++) {
-        const van = document.createElement('div')
-        van.className = 'fly'
-        van.style.cssText = `top:${target.y}px;left:${target.x}px;width:${target.width}px`
-        if (index > s.truck) van.style.opacity = '0'
-        van.innerHTML = truck(l.order[index], p.skin.truck, 3)
-        document.body.append(van)
-        van.animate(
-          [
-            { transform: 'translateY(0)', opacity: 1 },
-            { transform: 'translateY(-3px)', opacity: 1, offset: 0.28 },
-            { transform: 'translateX(150%)', opacity: 0 },
-          ],
-          { delay: (index - s.truck) * 300, duration: 340, easing: 'ease-in' },
-        ).onfinish = () => van.remove()
+  if (delivery) sound.play(end ? 'finish' : 'score')
+  vibrate(end ? [22, 35, 35] : delivery ? 24 : 10)
+  render(true, delivery)
+  if (!motion()) return
+  // Measure the fresh dock, never the previous truck midway through its entrance.
+  const target = $('.road .truck')!.getBoundingClientRect()
+  fly(parcel(current.kind, p.skin.box, current), from, parked ? bays[destinationBay] : target)
+  if (delivery) {
+    const remaining = [...next.parked]
+    let delay = 85
+    s.parked.forEach((kind, j) => {
+      const at = remaining.indexOf(kind)
+      if (at >= 0) remaining.splice(at, 1)
+      else {
+        fly(parcel(kind, p.skin.box, { cold: !!s.chill?.[j] }), bays[bayFor(l, s, j)], target, delay)
+        delay += 45
       }
+    })
+    for (let index = s.truck; index < next.truck; index++) {
+      const van = document.createElement('div')
+      van.className = 'fly'
+      van.style.cssText = `top:${target.y}px;left:${target.x}px;width:${target.width}px;height:${target.height}px`
+      const follow = index > s.truck
+      van.innerHTML = truck(l.order[index], p.skin.truck, 3)
+      $('.screen')!.append(van)
+      van.animate(
+        [
+          { transform: follow ? 'translateX(-65%) scale(.8)' : 'none', opacity: follow ? 0 : 1 },
+          { transform: follow ? 'translateY(-6px) rotate(-5deg) scale(1.08)' : 'translateY(-3px)', opacity: 1, offset: 0.35 },
+          { transform: 'translateX(12%)', opacity: 1, offset: 0.55 },
+          { transform: 'translateX(150%)', opacity: 0 },
+        ],
+        { delay: (index - s.truck) * truckGap, duration: 340, fill: 'backwards' },
+      ).onfinish = () => van.remove()
     }
   }
-  render(true)
   if (end) {
-    if (motion()) burst(innerWidth / 2, innerHeight * 0.4, 28)
+    burst(innerWidth / 2, innerHeight * 0.4, 28, arrivalDelay(next.truck - s.truck))
     return
   }
-  if (!motion() || dialog) return
+  if (dialog) return
   const belt = act('lane:' + i)!.querySelector('.belt')!
   belt.animate([{ transform: `translateY(${from.height}px)` }, { transform: 'none' }], {
     duration: 165,
     easing: 'ease-out',
   })
-  if (departed) {
+  if (delivery) {
+    const stagger = (delivery.count - 1) * truckGap
     $('.road .truck')!.animate([{ transform: 'translateX(-150%)' }, { transform: 'none' }], {
-      duration: 320,
+      duration: 320, delay: stagger, fill: 'backwards',
       easing: 'ease-out',
     })
-    burst(target.x + target.width * 0.5, target.y + target.height * 0.5, 9)
-    const count = s.parked.length - next.parked.length
-    if (count > 0) {
-      const badge = document.createElement('span')
-      badge.className = 'transfer'
-      badge.textContent = '자동 적재 +' + count
-      $('.road')!.append(badge)
-      badge.animate(
-        [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: 'translateY(-6px)' }],
-        { duration: 920 },
-      ).onfinish = () => badge.remove()
-    }
+    burst(target.x + target.width * 0.5, target.y + target.height * 0.5, 9, stagger)
   } else {
     const dest = parked ? app.querySelectorAll('.bay')[destinationBay] : $('.road .truck')!
     dest.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], {
@@ -833,7 +847,7 @@ window.addEventListener('storage', (event) => {
 reduced.addEventListener('change', () => {
   document.body.classList.toggle('still', !motion())
   if (!motion()) {
-    document.querySelectorAll('.fly, .fleck, .transfer').forEach((el) => el.remove())
+    document.querySelectorAll('.fly, .fleck').forEach((el) => el.remove())
     for (const animation of app.getAnimations({ subtree: true })) animation.cancel()
   }
 })

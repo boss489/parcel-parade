@@ -213,6 +213,13 @@ export async function playFrost({ page, url, tap, read, screen, resize, complete
   assert.equal(await page.locator('.practice').count(), 0)
   assert.deepEqual(await copies(), penultimate)
   await play(solutions[3].slice(-1))
+  // A second tap over the still-hidden result must not start another run.
+  const retry = await page.getByRole('button', { name: '다시 도전', exact: true }).boundingBox()
+  assert.ok(retry)
+  assert.equal(await page.locator('.shade').evaluate(el => getComputedStyle(el).pointerEvents), 'none')
+  await page.touchscreen.tap(retry.x + retry.width / 2, retry.y + retry.height / 2)
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.shade')!).opacity === '1')
+  assert.match(await text('.delivery-chain'), /한 수에 2대!.*자동 적재 3개/s)
   console.log('✓ Practice: star cost, thaw comparison, locked/full, twin hint, peak recovery, double dispatch preview twice and offline reload without payout')
   await screen('frost-complete', ['frost', 'retry', 'home'])
   assert.match(await text('.modal h2'), /눈꽃 창고 배송 완료/)
