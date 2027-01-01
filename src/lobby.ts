@@ -5,13 +5,13 @@ import { atlas, districts, type Destination } from './atlas.ts'
 import { skyline } from './route-art.ts'
 import { monday, total as weeklyTotal } from './weekly.ts'
 import { masterFailed, solve } from './puzzle.ts'
-import { available, best, checkpoint, masteryCount, mastered, allTrips, frost, harbor, isExpert, island, master, observatory, tripFor, type Stop, type Trip } from './trips.ts'
+import { available, best, checkpoint, cleanMaster, expertGoal, masteryCount, mastered, allTrips, frost, harbor, isExpert, isMaster, island, master, observatory, tripFor, type Stop, type Trip } from './trips.ts'
 import { harborScene, stamp } from './harbor-art.ts'
 import { islandScene, points } from './island-art.ts'
 import { sound } from './sound.ts'
 import { icon, stars, parcel, truck, logo, sky, badge, symbols } from './art.ts'
 import { hero } from './hero.ts'
-import { label, today } from './run.ts'
+import { label, today, type Board } from './run.ts'
 import {
   missions,
   items,
@@ -109,6 +109,70 @@ function islandChart(p: Progress, collected: number, perfect: boolean, locked: b
   return `<div class="island-chart">${art}${shortcuts.join('')}</div>`
 }
 
+function resumeLabel(board: Board | null) {
+  if (!board) return ''
+  if (isMaster(board.stop) ? masterFailed(board.level, board.state) : !solve(board.level, board.state))
+    return '막힌 판 보기'
+  return `이어하기 · ${board.run.path.length}수`
+}
+
+function expertShortcut(p: Progress, trip: Trip) {
+  const next = expertGoal(p, trip)
+  if (!next) return ''
+  const { stop, goal } = next
+  const saved = checkpoint(p, stop)
+  const resume = resumeLabel(saved)
+  const label = saved && best(p, stop) === 3 && !cleanMaster(saved) ? '연습 중' : goal
+  const title = `${trip.stops.indexOf(stop) + 1}. ${stop.title}`
+  return `<div class="expert-next">
+    ${btn('pin:' + stop.key, `${icon('play')}<span><small>${label}${resume ? ' · ' + resume : ''}</small>${title}</span>`, 'primary')}
+    ${btn('tactics', '작전 팁', 'aqua', title + ' 작전 팁')}
+  </div>`
+}
+
+// Examples come from the printed manifest only, never the player's moves.
+function tacticCards(stop: Stop, skin: number) {
+  const { lanes, locks, splitParking } = stop.level
+  const parcels = lanes.flat()
+  const number = Math.min(...parcels.map(q => q.ticket ?? Infinity))
+  const tickets = parcels.filter(q => q.ticket === number)
+  const ticket = tickets[0]
+  const cold = parcels.find(q => q.cold)!
+  const ordinary = parcels.find(q => !q.ticket && !q.cold && !q.fragile)!
+  const glass = parcels.find(q => q.fragile && q.kind === ticket.kind)
+  const card = (image: string, title: string, text: string) =>
+    `<p class="ticket-rule">${image}<b>${title}</b><br>${text}</p>`
+  const first = splitParking
+    ? card(parcel(ordinary.kind, skin), '일반 한 칸, 냉장 한 칸',
+        '일반 칸이 차면 냉장 칸이 비어도 일반 소포를 더 둘 수 없어요. 트럭에 바로 실으면 대기 칸을 쓰지 않아요.')
+    : card(parcel(ticket.kind, skin, ticket), `${number}번 트럭에 ${tickets.length}칸 남기기`,
+        `노란 ${number}번 표는 이 트럭에만 실어요. 표 없는 ${symbols[ticket.kind]} 소포는 ${3 - tickets.length}개까지 실을 수 있어요.`)
+  const second = locks.some(Boolean) && isMaster(stop)
+    ? card(icon('lock'), '잠금이 풀리는 순간',
+        '자물쇠 숫자는 더 보내야 할 트럭 수예요. 줄이 열릴 때 맨 앞 소포를 둘 자리가 있을까요?')
+    : glass && (stop.key === 'sky-ring' || stop.key === 'maze-core')
+      ? card(parcel(glass.kind, skin, glass), '유리 소포는 직송만',
+          '유리잔 표시가 있으면 대기할 수 없어요. 그 아래 소포는 어떤 트럭이 와야 꺼낼 수 있을까요?')
+      : card(parcel(cold.kind, skin, cold), '눈꽃 소포를 꺼낼 때',
+          '대기시킨 뒤 두 수 안에 실어야 해요. 지금 트럭이 텅 비었다면 다음 트럭은 빨라도 세 수 뒤에 와요.')
+  return first + second
+}
+
+export function tactics(p: Progress, trip: Trip) {
+  const next = expertGoal(p, trip)
+  if (!next) return ''
+  const { stop } = next
+  const { par } = stop.level
+  const saved = checkpoint(p, stop)
+  const note = trip !== master ? `대기 ${par}회면 별 3개예요.`
+    : saved && !cleanMaster(saved) ? '저장된 판은 연습 중이에요. 무도구 메달은 새 판에서 도전하세요.'
+    : `작전 팁은 메달에 영향을 주지 않아요.<br>힌트·되돌리기·연습 없이 대기 ${par}회 도전!`
+  return modal(stop.title + ' 작전 팁', `
+    <div class="manual tactics">${tacticCards(stop, p.skin.box)}</div>
+    <p class="tactics-note">${note}</p>
+    <div class="pair">${btn('close', '닫기')}${btn('stop:' + stop.key, resumeLabel(saved) || '시작하기', 'primary')}</div>`, false)
+}
+
 function tripMap(p: Progress, trip: Trip) {
   const { stops, opensAfter } = trip
   const collected = stops.filter((s) => best(p, s)).length
@@ -124,14 +188,14 @@ function tripMap(p: Progress, trip: Trip) {
       ? islandChart(p, collected, perfect, locked)
       : harborScene(collected, p.skin.truck)
   const status = trip === master ? [
-    '자동 정답 예고 없이 직접 계획하세요. 도구 없이 목표 대기를 맞추면 무도구 메달!',
-    '첫 분류기를 통과했어요. 이번에는 번호표 두 장을 잊지 마세요.',
-    '두 문이 열렸어요. 중앙 관제실에서 심층 구역의 길을 찾으세요.',
-    '심층 구역은 대기 칸이 둘뿐이에요. 잠긴 줄이 언제 열리는지 계획해요.',
-    '역류 냉동선이에요. 기호가 맞아도 아래에 있는 소포까지 생각하세요.',
-    '분리 적재실에서는 일반·냉장 소포가 각자 전용 칸만 사용할 수 있어요.',
-    '마지막 이중 냉장 관문이에요. 두 전용 칸과 잠긴 줄을 함께 계획하세요.',
-    perfect ? `별 ${stops.length * 3}개 완성! ${medals === stops.length ? "무도구 메달까지 모두 정복했어요!" : "무도구 메달에도 도전해 보세요."}` : '미궁을 통과했어요. 놓친 별에 다시 도전하세요.',
+    '미궁에서는 위험을 미리 알려 주지 않아요.',
+    '첫 트럭에 실을 번호표가 두 장이에요.',
+    '중앙 관제실을 지나면 심층 구역이에요.',
+    '대기 칸은 둘, 트럭을 보내면 줄이 열려요.',
+    '기호가 같아도 아래 소포까지 살펴보세요.',
+    '일반 칸과 냉장 칸은 바꿔 쓸 수 없어요.',
+    '전용 칸 두 개와 잠긴 줄을 함께 살펴보세요.',
+    perfect ? `별 ${stops.length * 3}개 완성! ${medals === stops.length ? "무도구 메달까지 모두 정복했어요!" : "무도구 메달에 도전하세요."}` : '미궁을 통과했어요. 놓친 별을 모아 보세요.',
   ] : expert ? [
     '번호표와 냉장 소포를 함께 보내세요. 별 9개를 모으면 혜성이 나타나요.',
     '망원경을 설치했어요. 이번에는 고리 행성을 찾아보세요.',
@@ -159,6 +223,7 @@ function tripMap(p: Progress, trip: Trip) {
   return `<div class="port-chart">
     <div class="postcard">${scene}
       <p role="status">${status[collected]}</p>
+      ${expertShortcut(p, trip)}
     </div>
     <div class="summary${trip === master ? ' master-summary' : ''}">${trip.place} 도장 ${collected} / ${stops.length}<span>${token('star', totalStars)} / ${stops.length * 3}</span>
       ${trip === master ? `<b class="master-medals" aria-label="무도구 메달 ${medals}/${stops.length}">메달 ${medals}/${stops.length}</b>` : ''}</div>
@@ -167,11 +232,8 @@ function tripMap(p: Progress, trip: Trip) {
       .map((stop, i) => {
         const open = available(p, trip, stop)
         const score = best(p, stop)
-        const board = checkpoint(p, stop)
-        let action = score ? '다시 도전' : '도전'
-        if (!open) action = locked ? '잠김' : `${i}번 완료 후`
-        else if (board)
-          action = (trip === master ? !masterFailed(stop.level, board.state) : !!solve(stop.level, board.state)) ? `이어하기 · ${board.run.path.length}수` : '막힌 판 보기'
+        const action = open ? resumeLabel(checkpoint(p, stop)) || (score ? '다시 도전' : '도전')
+          : locked ? '잠김' : `${i}번 완료 후`
         const label = `${i + 1}. ${stop.title}`
         const goal = `목표 대기 ${stop.level.par}회`
         const detail = score ? `${stop.stamp} 도장 획득, 별 ${score}개`

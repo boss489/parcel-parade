@@ -387,6 +387,18 @@ export function available(p: Progress, trip: Trip, stop: Stop) {
   )
 }
 
+// Keep expert goals separate from the 60-stop atlas. Only permanent
+// records choose the goal. Opening it still resumes the original run.
+export function expertGoal(p: Progress, trip: Trip) {
+  if (!isExpert(trip)) return
+  const open = trip.stops.filter(stop => available(p, trip, stop))
+  const stop = open.find(s => !best(p, s)) ?? open.find(s => best(p, s) < 3)
+    ?? (trip === master ? open.find(s => !mastered(p, s)) : undefined)
+  if (!stop) return
+  const score = best(p, stop)
+  return { stop, goal: !score ? '다음 도장' : score < 3 ? '별 3개' : '무도구 메달' }
+}
+
 export function checkpoint(p: Progress, stop: Stop): Board | null {
   const board = restore(p.stops?.[stop.key]?.run, stop.level, stop.key)
   return board && !board.run.extra ? { ...board, stop } : null

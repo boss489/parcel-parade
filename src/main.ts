@@ -27,7 +27,7 @@ import {
 } from './progress.ts'
 import { label, rating, resolve, today, type Board, type Run } from './run.ts'
 import { checkFiles, initOffline, manageFiles, paintOffline } from './offline.ts'
-import { btn, lobby, offlineDialog, instructions, checkout, modal, page, type Tab, type Page } from './lobby.ts'
+import { btn, lobby, offlineDialog, instructions, tactics, checkout, modal, page, type Tab, type Page } from './lobby.ts'
 import { blockText, practice } from './practice.ts'
 import { floor, loss, practiceDialog, win } from './floor.ts'
 
@@ -507,6 +507,11 @@ function handle(key: string) {
     case 'daily':
       begin(today())
       return
+    case 'tactics': {
+      const trip = allTrips.find(t => t.id === route)
+      if (trip) open(tactics(p, trip))
+      return
+    }
     case 'pin':
     case 'stop':
       visitStop(arg)

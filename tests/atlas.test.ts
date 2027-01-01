@@ -2,10 +2,56 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { atlas, atTurningPoint, personalBest, turningPoint } from '../src/atlas.ts'
 import { levels } from '../src/levels.ts'
+import { tactics } from '../src/lobby.ts'
 import { fresh, finish } from '../src/progress.ts'
 import { replay, solve, start, won, type Level } from '../src/puzzle.ts'
 import { resolve, type Board } from '../src/run.ts'
-import { beginStop, frost, harbor, island } from '../src/trips.ts'
+import { beginStop, expertGoal, frost, harbor, island, master, observatory } from '../src/trips.ts'
+
+test('expert maps finish stamps before stars, then offer only missing master medals', () => {
+  const p = fresh()
+  const original = atlas(p)
+  p.stops = {}
+  for (const trip of [observatory, master]) {
+    for (const stop of trip.stops) {
+      assert.deepEqual(expertGoal(p, trip), { stop, goal: '다음 도장' })
+      p.stops[stop.key] = { best: 2 }
+    }
+    for (const stop of trip.stops) {
+      assert.deepEqual(expertGoal(p, trip), { stop, goal: '별 3개' })
+      p.stops[stop.key].best = 3
+    }
+  }
+  assert.equal(expertGoal(p, observatory), undefined)
+  for (const stop of master.stops) {
+    assert.deepEqual(expertGoal(p, master), { stop, goal: '무도구 메달' })
+    p.stops[stop.key].mastered = true
+  }
+  assert.equal(expertGoal(p, master), undefined)
+  assert.equal(expertGoal(p, island), undefined)
+  assert.deepEqual(atlas(p), original)
+})
+
+test('expert tips use the printed rules, even after a losing choice, and never edit the checkpoint', () => {
+  const cards = (html: string) => html.match(/<div class="manual tactics">(.+?)<\/div>/s)![1]
+  for (const trip of [observatory, master]) {
+    const p = fresh()
+    for (const stop of trip.stops) {
+      const initial = tactics(p, trip)
+      assert.ok(initial.includes(stop.title))
+      assert.doesNotMatch(initial, /undefined|NaN|Infinity|번 줄/)
+      const moves = solve(stop.level, start(stop.level))!.path
+      // The first master accepts lane 1 but cannot be won from there.
+      const prefix = stop === master.stops[0] ? [0] : moves.slice(0, 3)
+      const board = beginStop(p, trip, stop)!
+      board.run.path = prefix
+      const saved = structuredClone(p)
+      assert.equal(cards(tactics(p, trip)), cards(initial))
+      assert.deepEqual(p, saved)
+      p.stops![stop.key] = { best: 3 }
+    }
+  }
+})
 
 test('all 60 destinations are recommended in unlock order before replays', () => {
   const p = fresh()
