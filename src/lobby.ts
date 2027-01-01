@@ -1,8 +1,9 @@
+import { warehouse } from './frost-art.ts'
 import { atlas, districts, type Destination } from './atlas.ts'
 import { skyline } from './route-art.ts'
 import { monday, total as weeklyTotal } from './weekly.ts'
 import { solve } from './puzzle.ts'
-import { available, best, checkpoint, harbor, island, tripFor, type Stop, type Trip } from './trips.ts'
+import { available, best, checkpoint, frost, harbor, island, tripFor, type Stop, type Trip } from './trips.ts'
 import { harborScene, stamp } from './harbor-art.ts'
 import { islandScene, points } from './island-art.ts'
 import { sound } from './sound.ts'
@@ -112,10 +113,17 @@ function tripMap(p: Progress, trip: Trip) {
   const locked = !available(p, trip, stops[0])
   const totalStars = stops.reduce((sum, s) => sum + best(p, s), 0)
   const perfect = totalStars === stops.length * 3
-  const scene = trip === island
-    ? islandChart(p, collected, perfect, locked)
-    : harborScene(collected, p.skin.truck)
-  const status = trip === island ? [
+  const scene = trip === frost ? warehouse(stops.map((s) => s.stamp), collected, perfect)
+    : trip === island
+      ? islandChart(p, collected, perfect, locked)
+      : harborScene(collected, p.skin.truck)
+  const status = trip === frost ? [
+    '눈꽃 소포를 대기시키면 다음 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.',
+    '눈꽃마다 남은 수가 달라요. 대기 칸의 숫자를 보세요.',
+    '소포를 꺼낼 때만 한 수씩 줄어요. 잠긴 줄을 눌러도 괜찮아요.',
+    '마지막 두 트럭을 한 번에 보내면 창고에 불이 다 켜져요.',
+    perfect ? '별 12개를 모으니 창고 위로 오로라가 펼쳐졌어요!' : '창고 네 곳에 불이 켜졌어요! 별 12개를 모아 오로라를 밝혀 보세요.',
+  ] : trip === island ? [
     locked ? '번호표가 붙은 소포는 같은 번호의 트럭에만 실어요.' : '지도에서 소라 해변을 눌러 출발하세요.',
     '소라 해변을 떠나 야자 숲으로 가요.',
     '산호 공방에 유리 소포를 배달해 주세요.',
@@ -156,7 +164,7 @@ function tripMap(p: Progress, trip: Trip) {
         )
       })
       .join('')}
-    <p class="note">힌트와 되돌리기는 무료예요. ${trip === island ? '섬' : '부두'}마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.</p>
+    <p class="note">힌트와 되돌리기는 무료예요. ${trip === harbor ? '부두' : trip.place}마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.</p>
   </div>`
 }
 
@@ -202,7 +210,7 @@ function stageMap(p: Progress, reviewing: boolean) {
     <div class="scroll">
       ${filter ? '' : `<div class="connections">
         ${btn('recommend', icon('play') + launch, 'primary recommend')}
-        <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${weeklyEntry(p)}</div>
+        <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${tripEntry(p, frost)}${weeklyEntry(p)}</div>
       </div>`}
       <div class="map-label"><h3>${filter ? '놓친 별 ' + review.reduce((n, d) => n + 3 - d.score, 0) + '개' : '기본 노선'}</h3>${toggle}</div>
       ${filter ? `<p>내 최고 별점이에요. 임시 칸 없이 대기 목표를 맞추면 별 3개를 받아요.</p>${review.map(reviewRow).join('')}`
@@ -310,8 +318,8 @@ export function page(
   fromMap: boolean,
 ) {
   if (name === 'levels') return stageMap(p, reviewing)
-  if (name === 'harbor' || name === 'island') {
-    const trip = name === 'island' ? island : harbor
+  if (name === 'harbor' || name === 'island' || name === 'frost') {
+    const trip = name === 'island' ? island : name === 'frost' ? frost : harbor
     return `<section class="page port ${name}"><header>${fromMap ? round('levels', 'back', '노선도로') : round('home', 'back', '홈으로')}<h2>${trip.title}</h2>${wallet(p)}</header>
     <div class="scroll">${tripMap(p, trip)}</div></section>`
   }
@@ -329,11 +337,21 @@ export function resultModal(title: string, recap: string, actions: string) {
 
 export function instructions(stop?: Stop) {
   const trip = stop && tripFor(stop)
+  if (trip === frost)
+    return modal(
+      '눈꽃 창고 배송 방법',
+      `<div class="manual frost-guide">
+        <p class="ticket-rule">${parcel(1, 0, { cold: true })}<b>눈꽃이 붙은 냉장 소포</b><br>줄에 있으면 녹지 않아요. 대기 칸에 놓은 뒤 두 수 안에 맞는 트럭이 와야 해요.</p>
+        <p>소포를 하나 꺼낼 때마다 한 수가 줄어요. 생각하는 시간이나 막힌 줄을 누른 횟수는 세지 않아요.</p>
+        <p><b>한 수가 남았다면</b><br>이번 수에 트럭이 와서 자동으로 실려도 성공이에요. 두 대가 연달아 떠나도 한 수예요.</p>
+        <p>대기 목표를 지키면 별 3개예요. 힌트와 되돌리기는 무료예요. 되돌리면 남은 수도 돌아와요.</p>
+      </div>`,
+    )
   if (trip === island)
     return modal(
       '섬 우편선 배송 방법',
       `<div class="manual island-guide">
-        <p class="ticket-rule">${parcel(0, 0, false, 3)}<b>노란 번호표</b><br>3번 소포는 3번 트럭에만 실어요. 대기 칸에 둘 수 없어요. 트럭을 놓쳤다면 한 수 되돌리세요.</p>
+        <p class="ticket-rule">${parcel(0, 0, { ticket: 3 })}<b>노란 번호표</b><br>3번 소포는 3번 트럭에만 실어요. 대기 칸에 둘 수 없어요. 트럭을 놓쳤다면 한 수 되돌리세요.</p>
         <p>줄을 누르면 맨 위 소포가 나와요. 기호가 맞으면 바로 싣고, 다르면 대기 칸에서 다음 차례를 기다려요. 세 개를 실으면 트럭이 떠나요.</p>
         <p>유리잔 표시가 있으면 바로 실어야 해요. 자물쇠에 적힌 대수만큼 트럭을 보내면 길이 열려요.</p>
         <p>대기 횟수가 목표 이내면 별 3개예요. 힌트와 되돌리기는 몇 번이든 무료예요.</p>
@@ -365,7 +383,7 @@ export function checkout(id: string) {
 export function offlineDialog() {
   return modal(
     '오프라인 플레이',
-    `<p>배송지 56곳과 오늘의 배송, 주간 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
+    `<p>배송지 60곳과 오늘의 배송, 주간 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
     <p id="offline-status" role="status"></p>
     ${btn('download', '오프라인 파일 받기', 'primary wide')}
     <p>홈 화면에 추가하려면 브라우저의 메뉴나 공유 버튼을 누르세요. 앱과 브라우저의 기록은 따로 저장될 수 있어요.</p>

@@ -1,3 +1,5 @@
+import type { Parcel } from './puzzle.ts'
+import { snowLabel } from './frost-art.ts'
 export const symbols = ['하트', '물방울', '잎사귀', '별', '번개']
 export const sky = ['#82daf7', '#ff9d89', '#39559b']
 const color = ['#ff665c', '#409ffa', '#35c78b', '#ffc33b', '#b48cff']
@@ -21,7 +23,8 @@ export function badge(k: number) {
     'badge',
   )
 }
-export function parcel(k: number, variant = 0, fragile = false, ticket?: number) {
+export function parcel(k: number, variant = 0, markings: Partial<Parcel> = {}) {
+  const { fragile, ticket, cold } = markings
   return svg(
     `<path fill="${color[k]}" d="M4 15 12 4Q13 2 16 2H56Q59 2 60 4L68 15V50Q68 55 63 55H9Q4 55 4 50Z"/>
   <rect x="5" y="17" width="62" height="37" rx="5" fill="${color[k]}" stroke="none"/>
@@ -33,6 +36,7 @@ export function parcel(k: number, variant = 0, fragile = false, ticket?: number)
   <path d="M11 44V47M14 44V47M18 44V47" stroke-width="1.4"/>
   <path d="${symbolsPath[k]}" transform="translate(20 19)" fill="white" stroke="${deep[k]}"/>
   <path d="M55 42H61V47H55Z" fill="${paper[variant]}" stroke-width="1.4"/>
+  ${cold ? snowLabel : ''}
   ${ticket ? `<rect x="43" y="1.5" width="27" height="25" rx="7" fill="#ffdf42" stroke-width="3"/>
   <text x="56.5" y="22" font-size="23" font-weight="1000" fill="${ink}" stroke="none" text-anchor="middle">${ticket}</text>` : ''}
   ${fragile ? '<circle cx="60" cy="12" r="10" fill="#fff"/><path d="M56 7H64L63 12 60 14 57 12ZM60 14V17M57 17H63" stroke-width="1.7" fill="#ff665c"/>' : ''}`,

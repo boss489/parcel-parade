@@ -3,6 +3,7 @@ import type { Level, Parcel } from './puzzle.ts'
 // Manifest, parking slots, unlock thresholds (one per lane), minimum parks,
 // then the lanes, front first. A–E are fragile versions of 0–4.
 // #N takes its symbol from the Nth truck and can only ride that truck.
+// *K is a chilled parcel of kind K.
 const campaign = [
   // 01–08. Find the next truck
   '012 2 000 0 012 012 012',
@@ -98,6 +99,7 @@ const dailyBoards = [
 export function decode(line: string, id: number): Level {
   const [order, capacity, locks, par, ...lanes] = line.split(' ')
   const parcel = (code: string): Parcel => {
+    if (code.startsWith('*')) return { kind: Number(code[1]), fragile: false, cold: true }
     if (code.startsWith('#')) {
       const ticket = Number(code[1])
       return { kind: Number(order[ticket - 1]), fragile: false, ticket }
@@ -111,7 +113,7 @@ export function decode(line: string, id: number): Level {
     capacity: Number(capacity),
     locks: Array.from(locks, Number),
     par: Number(par),
-    lanes: lanes.map((lane) => lane.match(/#\d|./g)!.map(parcel)),
+    lanes: lanes.map((lane) => lane.match(/[#*]\d|./g)!.map(parcel)),
   }
 }
 

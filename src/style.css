@@ -1460,15 +1460,15 @@ footer {
 .archipelago {
   width: 100%;
 }
-.island .port-stop {
+:is(.island, .frost) .port-stop {
   padding: 7px 3%;
   margin-top: 9px;
   gap: 3%;
 }
-.island .brief small {
+:is(.island, .frost) .brief small {
   margin: 2px 0 4px;
 }
-.island .ticket .rewards {
+:is(.island, .frost) .ticket .rewards {
   font-size: 14px;
   gap: 5px;
 }
@@ -1512,10 +1512,10 @@ footer {
     width: 1.1em;
     height: 1.1em;
   }
-  .island .brief small {
+  :is(.island, .frost) .brief small {
     font-size: 13px;
   }
-  .island .ticket strong {
+  :is(.island, .frost) .ticket strong {
     padding-inline: 5px;
   }
 }
@@ -1539,7 +1539,7 @@ footer {
   background: #fff7;
 }
 @media (max-height: 670px) {
-  .island-guide p {
+  :is(.island-guide, .frost-guide) p {
     font-size: 14px;
     line-height: 1.36;
     margin-top: 9px;
@@ -1869,11 +1869,11 @@ footer {
   border-radius: 18px;
 }
 .connections .specials {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 .connections .specials button {
-  min-height: 64px;
+  min-height: 54px;
   font-size: clamp(14px, 4vw, 16px);
 }
 .connections .specials button > span:first-child {
@@ -2101,4 +2101,47 @@ footer {
   .shade {
     position: fixed;
   }
+}
+
+/* Snowflake warehouse */
+.frost-entry {
+  background: linear-gradient(#127fa3, #195080);
+  box-shadow: inset 0 3px #62f7ef, inset 0 -5px #163969, 0 3px var(--ink);
+}
+.frost {
+  background:
+    radial-gradient(circle, #fffc 1px, transparent 1.5px) 0 0 / 31px 47px,
+    radial-gradient(circle, #fff8 1px, transparent 2px) 0 0 / 54px 37px,
+    linear-gradient(#193975, #1baac4 45%, #99f0ff 66%, #7ba8e7);
+}
+.frost .scroll, .frost .coach, .frost-guide .ticket-rule {
+  background: #def8ff;
+}
+.depot {
+  width: 100%;
+}
+.frost .road {
+  background: linear-gradient(#305396, #48dcd1 44%, #edffff 44% 57%, var(--ink) 57% 60%, #426193 60%);
+}
+.frost .bay {
+  position: relative;
+}
+.bay:has(.remaining) {
+  background: #aeffff;
+  border-color: #114978;
+}
+.remaining {
+  position: absolute;
+  top: -6px;
+  right: -3px;
+  line-height: 1.12;
+  border-radius: 6px;
+  padding: 1px 3px;
+  font-size: 13px;
+  color: white;
+  background: #0b497e;
+  box-shadow: 0 0 0 1px white;
+}
+.remaining.urgent {
+  background: #af2240;
 }

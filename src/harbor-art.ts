@@ -1,3 +1,4 @@
+import { winterStamps } from './frost-art.ts'
 import type { State } from './puzzle.ts'
 import { landmarks } from './island-art.ts'
 import { truck } from './art.ts'
@@ -16,6 +17,7 @@ const tower = `
 
 const motifs: Record<string, string> = {
   ...landmarks,
+  ...winterStamps,
   구명환: `<circle r="17" fill="${cream}"/><circle r="12" fill="none" stroke="${coral}" stroke-width="9" stroke-dasharray="9.425 9.425" transform="rotate(-22.5)"/><circle r="7" fill="#60d9da"/>`,
   등대: `<g transform="translate(0 17) scale(.51)" fill="${gold}" stroke-width="4">${tower}<path d="M-25 -5H25M-13 -55 -24 -60M13 -55 24 -60"/></g>`,
   출항: `<path d="M0 -9V16M-9 -5H9M-16 2Q0 30 16 2M-17 9V1L-10 3M17 9V1L10 3" stroke-width="4" fill="none"/><circle cy="-13" r="5" fill="${coral}"/>`,

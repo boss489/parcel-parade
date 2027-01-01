@@ -14,7 +14,7 @@ export type Stop = {
   reward: Reward
 }
 export type Trip = {
-  id: 'harbor' | 'island'
+  id: 'harbor' | 'island' | 'frost'
   title: string
   place: string
   opensAfter: number
@@ -164,7 +164,72 @@ export const island: Trip = {
   ],
 }
 
-export const trips = [harbor, island]
+export const frost: Trip = {
+  id: 'frost',
+  title: '눈꽃 창고',
+  place: '창고',
+  opensAfter: 12,
+  stops: [
+    {
+      key: 'frost-welcome',
+      title: '첫눈 부두',
+      stamp: '눈꽃',
+      mission: '하트를 먼저 싣고 눈꽃 물방울을 꺼내요.',
+      result: '시원한 물이 부두에 도착했어요!',
+      coach: (s) => !s.truck
+        ? '눈꽃 소포를 대기시키면 두 수 안에 실어야 해요.'
+        : '냉장 소포가 제때 실렸어요. 나머지도 보내 주세요.',
+      level: decode('012 2 000 1 *102 012 012', -9),
+      reward: { coins: 35 },
+    },
+    {
+      key: 'frost-twins',
+      title: '쌍둥이 숲',
+      stamp: '전나무',
+      mission: '냉장 소포 두 개를 나란히 대기시켜요.',
+      result: '쌍둥이 전나무에 걸 얼음 장식이 도착했어요!',
+      coach: (s) => !s.truck
+        ? '별 두 개를 실은 뒤에 눈꽃 잎사귀 두 개를 꺼내 보세요.'
+        : '눈꽃 두 개가 함께 실렸어요! 이제 대기 횟수를 아껴 보세요.',
+      level: decode('3210 2 0001 2 *2*230 310 321 10', -10),
+      reward: { coins: 45 },
+    },
+    {
+      key: 'frost-lake',
+      title: '얼음 호수',
+      stamp: '얼음',
+      mission: '두 길을 열어 냉장 소포를 차례로 보내요.',
+      result: '호수에서 잘라 낸 얼음이 조각가에게 도착했어요!',
+      coach: (s) => s.truck < 2
+        ? '바로 실은 눈꽃 소포는 남은 수를 셀 필요가 없어요.'
+        : s.truck === 2
+          ? '3번 줄 하트 앞에는 잎사귀와 별이 있어요. 대기 칸을 비워 두세요.'
+          : s.truck === 3
+            ? '잎사귀 트럭이 오기 직전에 눈꽃 잎사귀를 꺼내세요.'
+            : '이제 남은 잎사귀를 모두 실어 주세요.',
+      level: decode('14032 2 0012 5 *41*04 11*43 23*02 0*23', -11),
+      reward: { coins: 55 },
+    },
+    {
+      key: 'frost-peak',
+      title: '오로라 산',
+      stamp: '펭귄',
+      mission: '마지막 번개 세 개를 모아 두 대를 연달아 보내요.',
+      result: '산꼭대기에 불을 켜자 펭귄들이 축제를 시작했어요!',
+      coach: (s) => [
+        '첫 번개 트럭이 떠나야 4번 줄이 열려요.',
+        '4번 줄이 열렸어요. 눈꽃 잎사귀 두 개를 찾아보세요.',
+        '하트 트럭이 떠날 때쯤 1번 줄의 눈꽃 물방울을 꺼내세요.',
+        '다음은 별 트럭이에요. 번개가 기다릴 자리를 남겨 두세요.',
+        '별 두 개를 실은 뒤에 3번 줄의 눈꽃 번개를 꺼내세요.',
+      ][s.truck],
+      level: decode('420134 3 0021 8 4*1*043 2*4430 1*4*43 1*20*2', -12),
+      reward: { coins: 65, gems: 5 },
+    },
+  ],
+}
+
+export const trips = [island, harbor, frost]
 
 export function tripFor(stop: Stop) {
   return trips.find((trip) => trip.stops.includes(stop))!

@@ -5,16 +5,16 @@ import { levels } from '../src/levels.ts'
 import { fresh, finish } from '../src/progress.ts'
 import { replay, solve, start, won, type Level } from '../src/puzzle.ts'
 import { resolve, type Board } from '../src/run.ts'
-import { beginStop, harbor, island } from '../src/trips.ts'
+import { beginStop, frost, harbor, island } from '../src/trips.ts'
 
-test('all 56 destinations are recommended in unlock order before replays', () => {
+test('all 60 destinations are recommended in unlock order before replays', () => {
   const p = fresh()
   const actions = [...levels.map((l) => 'level:' + l.id),
-    ...[island, harbor].flatMap((t) => t.stops.map((s) => 'stop:' + s.key))]
-  assert.equal(actions.length, 56)
+    ...[island, harbor, frost].flatMap((t) => t.stops.map((s) => 'stop:' + s.key))]
+  assert.equal(actions.length, 60)
   for (const [i, action] of actions.entries()) {
     const chart = atlas(p)
-    assert.equal(chart.count, 56)
+    assert.equal(chart.count, 60)
     assert.equal(chart.cleared, i)
     assert.equal(chart.next?.action, action)
     assert.ok(chart.next?.open)
@@ -24,10 +24,10 @@ test('all 56 destinations are recommended in unlock order before replays', () =>
       p.stops[action.slice(5)] = { best: 3 }
     }
   }
-  assert.equal(atlas(p).stars, 166)
+  assert.equal(atlas(p).stars, 178)
   assert.equal(atlas(p).next?.action, 'level:1')
   finish(p, 1, 3)
-  assert.equal(atlas(p).stars, 168)
+  assert.equal(atlas(p).stars, 180)
   assert.equal(atlas(p).next, undefined)
   assert.deepEqual(atlas(p).review, [])
 })
@@ -96,7 +96,7 @@ test('only the same prefix can trigger the replay cue, never a hint, different r
 })
 
 test('perfect routes through all fixed stages never suggest a spurious replay cue', () => {
-  for (const level of [...levels, ...[island, harbor].flatMap((trip) => trip.stops.map((s) => s.level))]) {
+  for (const level of [...levels, ...[island, harbor, frost].flatMap((trip) => trip.stops.map((s) => s.level))]) {
     const path = solve(level, start(level))!.path
     assert.equal(turningPoint(completed(level, path)), undefined)
   }

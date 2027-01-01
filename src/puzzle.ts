@@ -4,6 +4,7 @@ export interface Parcel {
   fragile: boolean
   /** One-based manifest position. Numbered parcels bypass parking. */
   ticket?: number
+  cold?: boolean
 }
 
 export interface Level {
@@ -20,6 +21,8 @@ export interface Level {
 export interface State {
   cursor: number[]
   parked: number[]
+  /** Remaining moves per occupied bay. Null denotes ordinary cargo. Rebuilt by replay. */
+  chill?: (number | null)[]
   truck: number
   loaded: number
   parks: number
@@ -45,6 +48,7 @@ export function won(level: Level, state: State): boolean {
 }
 
 export function blocked(level: Level, state: State, lane: number) {
+  if (state.chill?.includes(0)) return 'thawed'
   if (!Number.isInteger(lane) || won(level, state)) return 'empty'
   const item = front(level, state, lane)
   if (!item) return 'empty'
@@ -60,10 +64,15 @@ export function blocked(level: Level, state: State, lane: number) {
 /** Settle all automatic transfers before accepting another tap, even across trucks. */
 export function move(level: Level, state: State, lane: number): State | null {
   if (blocked(level, state, lane)) return null
-  const kind = front(level, state, lane)!.kind
+  const { kind, cold } = front(level, state, lane)!
   const next = { ...state, cursor: [...state.cursor], parked: [...state.parked] }
   next.cursor[lane]++
+  // Only accepted taps cost a move. A zero is safe if this tap's automatic
+  // transfers pick up that parcel, even across multiple truck departures.
+  if (state.chill) next.chill = state.chill.map((n) => n === null ? null : n - 1)
   if (kind !== level.order[next.truck]) {
+    if (cold) next.chill ??= state.parked.map(() => null)
+    next.chill?.push(cold ? 2 : null)
     next.parked.push(kind)
     next.parks++
     return next
@@ -76,6 +85,7 @@ export function move(level: Level, state: State, lane: number): State | null {
       const index = next.parked.indexOf(level.order[next.truck])
       if (index === -1) break
       next.parked.splice(index, 1)
+      next.chill?.splice(index, 1)
       next.loaded++
     }
   }
@@ -107,21 +117,25 @@ export function laneChanges(path: number[], last?: number) {
  * Each tap consumes exactly one head, so this is a finite DAG. Within one
  * search the level and capacity are constant. The consumed prefixes determine
  * all counts: dispatch the longest covered prefix of the manifest, load the
- * current truck, then park the rest. Slot ordering never affects legality.
+ * current truck, then park the rest. For ordinary cargo, slot order is immaterial.
  * Costs are FUTURE parks so two histories at the same cursors share a result.
- * With at most four lanes of five parcels there are <= 6^4 = 1,296 nodes.
+ * With four lanes of five parcels there are <= 6^4 = 1,296 cursor tuples.
+ * Cold cargo also needs the ordered bay contents and remaining moves:
+ * two paths to the same cursors can have different deadlines.
  * Weekly play breaks ties by lane changes. Include the incoming lane in
  * that cache key and keep looking even when parking cost reaches zero.
  */
 export function solve(level: Level, state: State, travel?: { last?: number }): Solution | null {
-  const memo = new Map<number, Solution | null>()
+  const memo = new Map<number | string, Solution | null>()
   function visit(s: State, last?: number): Solution | null {
+    if (s.chill?.includes(0)) return null
     if (won(level, s)) return { path: [], parks: 0 }
-    let key = 0
+    let key: number | string = 0
     for (let lane = 0; lane < s.cursor.length; lane++) {
       key = key * (level.lanes[lane].length + 1) + s.cursor[lane]
     }
     if (travel) key = key * (s.cursor.length + 1) + (last ?? -1) + 1
+    if (s.chill) key = key + ':' + s.parked.join(',') + ':' + s.chill.join(',')
     const cached = memo.get(key)
     if (cached !== undefined) return cached
     let best: Solution | null = null

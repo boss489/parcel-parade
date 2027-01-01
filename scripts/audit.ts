@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { move, solve, start, won, type Level, type State } from '../src/puzzle.ts'
 // Independent exhaustive cross-check. Keep queue order, load and truck in the
-// key here to test the cursor-only memoization used on the phone.
+// key here, plus the independently aging bay counters when present.
 export function audit(level: Level) {
   const memo = new Map<string, { cost: number; greedy: boolean }>()
   let traps = 0
   function visit(state: State): { cost: number; greedy: boolean } {
     if (won(level, state)) return { cost: 0, greedy: true }
-    const key = [state.cursor.join(''), state.parked.join(''), state.truck, state.loaded].join('/')
+    const key = [state.cursor.join(''), state.parked.join(''), state.truck, state.loaded, state.chill?.join(',')].join('/')
     const cached = memo.get(key)
     if (cached) return cached
     assert.equal(

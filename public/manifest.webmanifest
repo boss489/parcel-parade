@@ -2,7 +2,7 @@
   "id": "/parcel-parade/",
   "name": "PARCEL PARADE · 소포 행진곡",
   "short_name": "소포 행진곡",
-  "description": "소포를 싣고 56곳을 여행하세요. 오늘의 배송은 매일 바뀌어요.",
+  "description": "소포를 싣고 60곳을 여행하세요. 오늘의 배송은 매일 바뀌어요.",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",

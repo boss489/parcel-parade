@@ -24,7 +24,7 @@ export async function playRoutes({ page, url, tap, read, screen, resize }: Actio
     for (const i of moves) await tap('lane:' + i)
   }
   const game = ['lane:0', 'lane:1', 'lane:2', 'undo', 'hint', 'slot', 'help', 'restart', 'levels', 'guide']
-  const map = ['home', 'recommend', 'island', 'harbor', 'weekly']
+  const map = ['home', 'recommend', 'island', 'harbor', 'frost', 'weekly']
   const frame = async (name: string, buttons: string[]) => {
     await screen(name, buttons)
     const tiny = await page.locator('button:visible').evaluateAll((buttons) => buttons.filter((b) => {
@@ -153,7 +153,7 @@ export async function playRoutes({ page, url, tap, read, screen, resize }: Actio
   await tap('levels')
   await frame('atlas-390', [...map, 'review'])
   assert.match(await action('recommend').innerText(), /9단계/)
-  assert.match(await text('.mileage'), /9 \/ 56곳/)
+  assert.match(await text('.mileage'), /9 \/ 60곳/)
   await resize('small')
   await frame('atlas-320', [...map, 'review'])
   await tap('review')

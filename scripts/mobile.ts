@@ -1,3 +1,4 @@
+import { playFrost } from './frost.ts'
 import { playRoutes } from './routes.ts'
 import { playWeekly } from './weekly.ts'
 import { playIsland } from './island.ts'
@@ -405,7 +406,9 @@ async function toolsAndReset() {
 
 try {
   console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
-  if (process.argv.includes('--routes')) {
+  if (process.argv.includes('--frost')) {
+    await playFrost({ page, url, tap, read, screen, resize, complete })
+  } else if (process.argv.includes('--routes')) {
     await playRoutes({ page, url, tap, read, screen, resize, complete })
   } else if (process.argv.includes('--weekly')) {
     await playWeekly({ page, url, tap, read, screen, resize, complete })

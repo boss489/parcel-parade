@@ -2,7 +2,7 @@ import { levels } from './levels.ts'
 import { unlocked, type Progress } from './progress.ts'
 import { move, solve, start } from './puzzle.ts'
 import { resolve, type Board, type Run } from './run.ts'
-import { available, best, checkpoint, harbor, island } from './trips.ts'
+import { available, best, checkpoint, trips } from './trips.ts'
 
 export const districts = [
   ['갈매기 부두', '기호 맞추기'],
@@ -37,7 +37,7 @@ export function atlas(p: Progress) {
     open: id <= limit,
     resume: active?.key === id,
   }))
-  const excursions = [island, harbor].flatMap((trip) => trip.stops.map((stop) => ({
+  const excursions = trips.flatMap((trip) => trip.stops.map((stop) => ({
     action: 'stop:' + stop.key,
     name: stop.title,
     route: trip.title,

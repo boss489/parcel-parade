@@ -1,6 +1,6 @@
 import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
-import { island, tripFor, trips } from './trips.ts'
+import { frost, island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
 import { btn, resultModal, rewards, round, speaker } from './lobby.ts'
@@ -10,11 +10,28 @@ import type { Progress, Reward } from './progress.ts'
 
 const toolNames = { undo: '되돌리기', hint: '힌트', slot: '임시 칸' }
 export const blockText = {
+  thawed: '냉장 소포가 녹았어요. 한 수 되돌려 보세요.',
   empty: '소포를 모두 보낸 줄이에요.',
   locked: '표시된 대수만큼 트럭을 더 보내세요.',
   ticket: '노란 번호표와 트럭 번호가 같을 때만 실을 수 있어요.',
   fragile: '유리잔 표시가 있으면 트럭에 바로 실어야 해요.',
   full: '대기 칸이 꽉 찼어요. 트럭과 같은 기호를 찾아보세요.',
+}
+
+function soonest(s: State) {
+  if (!s.chill) return
+  const left = Math.min(...s.chill.map((n) => n ?? Infinity))
+  if (Number.isFinite(left)) return { left, name: symbols[s.parked[s.chill.indexOf(left)]] }
+}
+
+function bay(s: State, i: number, capacity: number, skin: number) {
+  const left = s.chill?.[i]
+  const occupied = i < s.parked.length
+  const name = occupied ? symbols[s.parked[i]] : '비었음'
+  const status = left == null ? '' : ` 냉장 소포, ${left}수 남음`
+  const timer = left == null ? '' : `<b class="remaining${left < 2 ? ' urgent' : ''}">${left}수</b>`
+  return `<span class="bay ${i >= capacity ? 'extra' : ''}" role="img" aria-label="${i + 1}번 대기 칸 ${name}${status}">
+    ${occupied ? parcel(s.parked[i], skin) : 'P'}${timer}</span>`
 }
 
 function tip({ state: s, level: l, run, stop }: Board) {
@@ -24,6 +41,11 @@ function tip({ state: s, level: l, run, stop }: Board) {
       return '노란 3번 표는 3번 트럭에만 실어요. 대기 칸에 둘 수 없어요.'
     const due = l.lanes.findIndex((row, i) => row[s.cursor[i]]?.ticket === s.truck + 1)
     if (due !== -1) return `${s.truck + 1}번 트럭이 왔어요! ${due + 1}번 줄의 노란 번호표를 확인하세요.`
+    const urgent = soonest(s)
+    if (urgent) {
+      const when = urgent.left === 1 ? '이번 수에' : '두 수 안에'
+      return `${when} ${urgent.name} 트럭이 오도록 ${symbols[l.order[s.truck]]} 트럭을 채우세요.`
+    }
     return stop.coach(s)
   }
   if (l.id === 1) {
@@ -55,7 +77,7 @@ function lane(l: Level, s: State, i: number) {
   const front = list[0]
   const status = blocked(l, s, i)
   const send = front?.kind === l.order[s.truck]
-  let caption = send ? '▲ 적재' : '대기'
+  let caption = send ? '▲ 적재' : front?.cold ? '대기 2수' : '대기'
   if (wait > 0) caption = `${icon('lock')}${wait}대`
   else if (!front) caption = '완료'
   else if (status === 'ticket') caption = `${front.ticket}번 전용`
@@ -63,7 +85,7 @@ function lane(l: Level, s: State, i: number) {
   else if (status === 'full') caption = '가득 참'
   const aria =
     `${i + 1}번 줄. ${wait > 0 ? `트럭 ${wait}대 후 열림. ` : status ? blockText[status] : send ? '바로 적재' : '대기'} ` +
-    list.map((q) => (q.ticket ? q.ticket + '번 트럭 전용 ' : q.fragile ? '직송 전용 ' : '') + symbols[q.kind]).join(', ')
+    list.map((q) => (q.ticket ? q.ticket + '번 트럭 전용 ' : q.fragile ? '직송 전용 ' : q.cold ? '냉장 두 수 ' : '') + symbols[q.kind]).join(', ')
   return {
     list,
     aria,
@@ -107,7 +129,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
   const last = done ? '모두 출발' : '마지막 트럭'
   const upcoming = order.map((k, i) => numbered ? `<span>${badge(k)}${current + i + 2}</span>` : badge(k))
   const names = order.map((k, i) => (numbered ? current + i + 2 + '번 ' : '') + symbols[k])
-  const scene = !stop ? '' : numbered ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
+  const scene = !stop ? '' : numbered || trip === frost ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
   const back = dispatch ? round('weekly', 'back', '코스 보기')
     : trip && guidance.reviewing ? round('levels', 'back', '노선도로')
     : trip ? round(trip.id, 'back', trip.place + ' 지도로') : round('home', 'back', '홈으로')
@@ -130,7 +152,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
       </div>
     </div>
     <div class="parking"><b>대기 칸<small>${dispatch ? `${s.parked.length} / ${cap}` : `누적 ${s.parks}회`}</small></b><span class="slots">
-      ${Array.from({ length: cap }, (_, i) => `<span class="bay ${i >= l.capacity ? 'extra' : ''}" role="img" aria-label="${i + 1}번 대기 칸 ${i < s.parked.length ? symbols[s.parked[i]] : '비었음'}">${i < s.parked.length ? parcel(s.parked[i], p.skin.box) : 'P'}</span>`).join('')}</span>
+      ${Array.from({ length: cap }, (_, i) => bay(s, i, l.capacity, p.skin.box)).join('')}</span>
       <div class="par">${goals}</div>
     </div>
     <div class="belts" role="group" aria-label="컨베이어 · 숫자 키 1부터 ${l.lanes.length}까지로 선택" style="--rows:${rows}">${l.lanes
@@ -140,7 +162,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
         return btn(
           `lane:${i}`,
           `<span class="cap">${run.tip === i ? icon('hint') + '여기' : caption}</span>
-        <span class="belt">${list.map((q) => parcel(q.kind, p.skin.box, q.fragile, q.ticket)).join('')}</span>
+        <span class="belt">${list.map((q) => parcel(q.kind, p.skin.box, q)).join('')}</span>
         <span class="axle">${last ? '직전 ' : ''}${i + 1}</span>`,
           `lane ${style} ${run.tip === i ? 'lit' : ''}${last ? ' last' : ''}`,
           (last ? '직전 선택. ' : '') + aria,
@@ -170,6 +192,21 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
   </section>`
 }
 
+function coldLoss(level: Level, s: State) {
+  const cold = soonest(s)
+  if (cold?.left === 0)
+    return `${cold.name} 냉장 소포가 녹았어요. 대기시킨 뒤 두 수 안에 맞는 트럭이 와야 해요.`
+  if (cold && cold.left < 3 - s.loaded)
+    return `${cold.name} 소포는 ${cold.left}수 안에 실어야 하는데 지금 트럭에 ${3 - s.loaded}개가 더 필요해요. 냉장 소포를 더 늦게 꺼내 보세요.`
+  // Check ordinary capacity separately before blaming a deadline.
+  const ambient = { ...level, lanes: level.lanes.map((row) => row.map((q) => ({ ...q, cold: false }))) }
+  if (!solve(ambient, { ...s, chill: undefined }))
+    return '남은 소포를 모두 보내기에는 대기 칸이 모자라요. 다른 줄부터 꺼내 보세요.'
+  if (cold)
+    return `${cold.name} 소포가 녹기까지 ${cold.left}수 남았어요. 모든 냉장 소포를 제때 실으려면 꺼내는 순서를 바꿔 보세요.`
+  return '이 순서로는 냉장 소포가 두 수 넘게 기다려야 해요. 냉장 소포를 나중에 꺼낼 수 있도록 순서를 바꿔 보세요.'
+}
+
 export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress) {
   if (dispatch) return weeklyLoss()
   if (stop) {
@@ -177,7 +214,7 @@ export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress)
     const missed = l.lanes
       .flatMap((row, i) => row.slice(s.cursor[i]))
       .find((q) => q.ticket && q.ticket <= s.truck)
-    const reason = missed
+    const reason = trip === frost ? coldLoss(l, s) : missed
       ? `${missed.ticket}번 소포를 남겨 두고 트럭이 떠났어요. 번호표가 붙은 소포를 먼저 실어 보세요.`
       : trip === island && s.parked.length === l.capacity
         ? '대기 칸이 꽉 찼어요. 한 수 되돌려서 다른 줄을 골라 보세요.'

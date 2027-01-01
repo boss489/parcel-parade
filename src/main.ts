@@ -294,7 +294,7 @@ function tap(i: number) {
   if (departed) sound.play(end ? 'finish' : 'score')
   vibrate(end ? [22, 35, 35] : departed ? 24 : 10)
   if (motion()) {
-    fly(parcel(current.kind, p.skin.box, current.fragile, current.ticket), from, parked ? bays[s.parked.length] : target)
+    fly(parcel(current.kind, p.skin.box, current), from, parked ? bays[s.parked.length] : target)
     if (departed) {
       const remaining = [...next.parked]
       let delay = 85
@@ -302,7 +302,7 @@ function tap(i: number) {
         const at = remaining.indexOf(kind)
         if (at >= 0) remaining.splice(at, 1)
         else {
-          fly(parcel(kind, p.skin.box), bays[j], target, delay)
+          fly(parcel(kind, p.skin.box, { cold: !!s.chill?.[j] }), bays[j], target, delay)
           delay += 45
         }
       })
@@ -423,9 +423,10 @@ function receipt(r: Receipt) {
 function handle(key: string) {
   if (busy) return
   const [id, arg] = key.split(':')
-  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'weekly'].includes(id))
+  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'frost', 'weekly'].includes(id))
     mapSource = key
   switch (id) {
+    case 'frost':
     case 'harbor':
     case 'island':
       if (reviewing) {

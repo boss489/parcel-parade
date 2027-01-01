@@ -7,7 +7,7 @@ import { build } from 'vite'
 import type { Page } from 'playwright'
 import { levels, daily } from '../src/levels.ts'
 import { solve, start, type Level } from '../src/puzzle.ts'
-import { trips, island, checkpoint } from '../src/trips.ts'
+import { trips, island, frost, checkpoint } from '../src/trips.ts'
 import { series, weeklyBoard } from '../src/weekly.ts'
 import { observeAudio } from './audio.ts'
 
@@ -193,6 +193,7 @@ async function allStops() {
   await tap('island')
   await tap('home')
   for (const trip of trips) {
+    if (trip.id === 'frost') await tap('levels')
     await tap(trip.id)
     for (const stop of trip.stops) {
       await tap('stop:' + stop.key)
@@ -208,22 +209,22 @@ async function allStops() {
   await action('start').waitFor()
   const p = await progress()
   assert.deepEqual(p.stars, Array(48).fill(3))
-  assert.equal(Object.keys(p.stops).length, 8)
+  assert.equal(Object.keys(p.stops).length, 12)
   assert.deepEqual(p.receipts, [])
   await tap('levels')
-  assert.match(await page.locator('.mileage').innerText(), /56 \/ 56곳/)
-  assert.match(await page.locator('.mileage').innerText(), /168 \/ 168/)
+  assert.match(await page.locator('.mileage').innerText(), /60 \/ 60곳/)
+  assert.match(await page.locator('.mileage').innerText(), /180 \/ 180/)
   assert.equal(await action('review').count(), 0)
   await screen('offline-atlas-complete')
   await tap('recommend')
   await page.locator('.itinerary').waitFor()
   await tap('levels')
   await tap('home')
-  console.log('✓ Offline 56/56 fixed puzzles, 168 stars,', moves, 'lane taps, no purchases or ads')
+  console.log('✓ Offline 60/60 fixed puzzles, 180 stars,', moves, 'lane taps, no purchases or ads')
 }
 
 // Exercise real PWA replacements in both directions. The old client must
-// preserve the unfamiliar weekly record even when it writes a new revision.
+// preserve newer trip keys and weekly progress even when writing a revision.
 async function rollback(legacy: Map<string, Buffer>) {
   async function replace(files: Map<string, Buffer>) {
     const before = await copies()
@@ -259,12 +260,28 @@ async function rollback(legacy: Map<string, Buffer>) {
   await tap('hint')
   await tap('weekly')
   await tap('home')
+  const twins = frost.stops[1]
+  const testCold = !!initial.stops?.[twins.key]?.best
+  const openTwins = async () => {
+    await tap('levels')
+    await tap('frost')
+    await tap('stop:' + twins.key)
+  }
+  if (testCold) {
+    await openTwins()
+    await play(path(twins.level).slice(0, 4))
+    await tap('hint')
+    assert.deepEqual(checkpoint(await progress(), twins)?.state.chill, [1, 2])
+    await tap('frost')
+    await tap('levels')
+    await tap('home')
+  }
   const saved = await progress()
   assert.deepEqual(saved.weekly[week].best, [1000, 1000, 1000])
   assert.equal(weeklyBoard(saved, week)!.run.tip, moves[1][1])
   await replace(legacy)
   await tap('levels')
-  assert.equal(await action('recommend').count(), 0)
+  assert.equal(await action('frost').count(), 0)
   await tap('home')
   await tap('settings')
   await tap('motion')
@@ -273,6 +290,19 @@ async function rollback(legacy: Map<string, Buffer>) {
   assert.deepEqual(changed, { ...saved, settings: { ...saved.settings, motion: !saved.settings.motion } })
   await screen('rollback')
   await replace(b)
+  if (testCold) {
+    await openTwins()
+    assert.deepEqual(await page.locator('.remaining').allTextContents(), ['1수', '2수'])
+    assert.equal(await page.locator('.lane.lit').count(), 1)
+    await screen('upgraded-frost')
+    await play(path(twins.level).slice(4))
+    await tap('frost')
+    await tap('levels')
+    await tap('home')
+    delete changed.stops[twins.key].run
+    assert.deepEqual(await progress(), changed)
+    console.log('✓ Restored warehouse replay, two deadlines and hint through rollback, no repeat reward')
+  }
   await enter()
   assert.equal(await page.locator('.lane.lit').count(), 1)
   await screen('upgraded-hint')
