@@ -1034,11 +1034,6 @@ footer {
 .modal h3 {
   margin-top: 12px;
 }
-.modal .resultIcon .ic {
-  margin: 12px auto 0;
-  width: 56px;
-  height: 56px;
-}
 .bounty {
   display: flex;
   justify-content: center;
@@ -2144,4 +2139,155 @@ footer {
 }
 .remaining.urgent {
   background: #af2240;
+}
+
+/* One-turn comparisons stay separate from the live belts and tool buttons. */
+.guide.practice-link, .review-move {
+  background: #a8f3e2;
+  border: 2px solid #236565;
+}
+.review-move {
+  margin: 12px auto 0;
+  font-size: 15px;
+}
+.shade:has(.practice), .modal:has(.practice) {
+  animation: none;
+}
+.modal:has(.practice) {
+  padding: 15px 4% 18px;
+}
+.options {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 12px 0 16px;
+}
+.options button {
+  flex: 1;
+  flex-direction: column;
+  padding: 5px 0 7px;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  border-radius: 13px;
+}
+.options button[aria-pressed=true] {
+  background: var(--gold);
+  box-shadow: 0 3px var(--ink), inset 0 0 0 2px white;
+}
+.options .parcel {
+  width: min(85%, 56px);
+  height: 42px;
+}
+.options .under {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 22px;
+  font-size: 12px;
+}
+.options .under .parcel {
+  width: 26px;
+  height: 22px;
+}
+.options button[aria-pressed=true] b {
+  text-decoration: underline 2px;
+}
+.forecast {
+  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.snapshot {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 16% 24% 1fr 15%;
+  font-size: 14px;
+  min-height: 53px;
+}
+.snapshot.headings {
+  min-height: 26px;
+  font-size: 13px;
+  background: var(--ink);
+  color: white;
+}
+.snapshot:not(.headings) + .snapshot {
+  border-top: 2px dashed #b9c3c7;
+}
+.snapshot .load span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.snapshot .badge {
+  width: 26px;
+}
+.snapshot .slots {
+  height: 40px;
+  justify-content: center;
+}
+.snapshot .bay {
+  position: relative;
+  max-width: 42px;
+}
+.snapshot .full {
+  color: #af2240;
+}
+.reason {
+  background: #e7eef6;
+  min-height: 6.5em;
+  padding: 8px;
+  font-size: 15px;
+}
+.reason strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 17px;
+}
+.reason.open {
+  background: #baf5e6;
+}
+.reason.caution {
+  background: #ffe399;
+}
+.reason.danger {
+  background: #ffdbd1;
+}
+.reason.danger strong {
+  color: #9c2138;
+}
+.practice small {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.practice .wide {
+  margin-top: 8px;
+}
+@media (max-height: 550px) {
+  .modal:has(.practice) {
+    padding-block: 8px 12px;
+  }
+  .options {
+    margin: 6px 0 10px;
+  }
+  .options .parcel {
+    height: 32px;
+  }
+  .snapshot {
+    min-height: 44px;
+  }
+  .snapshot .slots {
+    height: 34px;
+  }
+  .practice small {
+    margin-top: 5px;
+  }
+  .reason {
+    font-size: 14px;
+    padding: 6px;
+  }
 }

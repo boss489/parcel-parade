@@ -250,3 +250,54 @@
     padding-inline: 10px;
   }
 }
+
+@media (orientation: landscape) and (max-height: 550px) and (min-width: 480px) {
+  .modal:has(.practice) {
+    max-width: 680px;
+    padding-inline: 2%;
+  }
+  .modal:has(.practice) h2 {
+    font-size: 20px;
+  }
+  .practice {
+    display: grid;
+    grid-template-columns: 36% 1fr;
+    column-gap: 3%;
+    align-items: center;
+    margin-top: 5px;
+  }
+  .forecast {
+    grid-area: 1 / 2 / 4 / 3;
+  }
+  .options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 0;
+  }
+  .options button {
+    padding: 2px;
+    gap: 0;
+  }
+  .options .parcel {
+    height: 26px;
+  }
+  .options .under .parcel {
+    width: 22px;
+    height: 19px;
+  }
+  .practice small span {
+    display: none;
+  }
+  .practice .wide {
+    margin-top: 5px;
+    padding-inline: 2px;
+    font-size: 15px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 550px) and (min-width: 480px) and (max-width: 699px) {
+  .game .coach:has(.practice-link) > svg {
+    display: none;
+  }
+}

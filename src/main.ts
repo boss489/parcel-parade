@@ -28,7 +28,8 @@ import {
 import { label, rating, resolve, today, type Board, type Run } from './run.ts'
 import { checkFiles, initOffline, manageFiles, paintOffline } from './offline.ts'
 import { btn, lobby, offlineDialog, instructions, checkout, modal, page, type Tab, type Page } from './lobby.ts'
-import { blockText, floor, loss, win } from './floor.ts'
+import { blockText } from './practice.ts'
+import { floor, loss, practiceDialog, win } from './floor.ts'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const toast = document.querySelector<HTMLElement>('#toast')!
@@ -513,6 +514,14 @@ function handle(key: string) {
           ? '이 판만 다시 시작해요. 모은 도장과 별은 그대로예요.'
           : '이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.'
       open(modal('처음부터 할까요?', `<p>${message}</p>${btn('retry', '다시 시작', 'primary wide')}`))
+      return
+    }
+    case 'practice':
+    case 'try': {
+      if (!board || board.dispatch) return
+      const panel = practiceDialog(board, p.skin.box, id === 'try' ? Number(arg) : undefined)
+      if (panel) open(panel)
+      if (id === 'try') act(key)?.focus({ preventScroll: true })
       return
     }
     case 'lane':

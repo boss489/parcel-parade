@@ -179,7 +179,27 @@ async function allStops() {
   await tap('level:1')
   for (const level of levels) {
     const route = path(level)
-    await play(route)
+    if (level.id === 48) {
+      // Both heads match. Sending lane 4 here strands a later truck.
+      await play(route.slice(0, 3))
+      const before = await progress()
+      await tap('lane:3')
+      moves++
+      const failed = await copies()
+      await tap('practice')
+      assert.match(await page.locator('.reason.danger').innerText(), /대기 칸이 하나 더/)
+      await screen('practice-48-trap')
+      await tap('try:0')
+      assert.match(await page.locator('.reason.open').innerText(), /완주 가능/)
+      assert.match(await page.locator('.reason.open').innerText(), /아래 잎사귀/)
+      await screen('practice-48-recovery')
+      await tap('close')
+      assert.equal(await copies(), failed)
+      await tap('undo')
+      assert.deepEqual(await progress(), { ...before, tools: { ...before.tools, undo: before.tools.undo - 1 } })
+      await play(route.slice(3))
+      console.log('✓ Offline stage 48 direct-load trap, comparison, one undo tool and recovery')
+    } else await play(route)
     moves += route.length
     assert.equal((await progress()).stars[level.id - 1], 3)
     if (level.id % 8 === 0) console.log('✓ Offline campaign', level.id, moves, 'lane taps')
