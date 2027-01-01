@@ -1,12 +1,12 @@
 import { atlas, personalBest, turningPoint, type Lesson } from './atlas.ts'
 import { beginWeekly, finishLeg, monday, weeklyBoard } from './weekly.ts'
 import { weeklyHelp, weeklyPage, weeklyResult } from './weekly-view.ts'
-import { beginStop, checkpoint, finishStop, tripFor, allTrips } from './trips.ts'
+import { beginStop, checkpoint, finishStop, isMaster, tripFor, allTrips } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
 import './landscape.css'
 import { parcel, truck } from './art.ts'
-import { blocked, move, solve, won } from './puzzle.ts'
+import { blocked, masterFailed, move, solve, won } from './puzzle.ts'
 import { load, save, reset, saveIssue } from './save.ts'
 import {
   applyReceipt,
@@ -172,6 +172,12 @@ function visitStop(key: string, restart = false) {
   if (next.run !== saved) commit()
   showBoard(next)
 }
+// Optional master boards report actual mechanical failure rather than
+// exposing the solver after every choice. All other boards keep their coach.
+function stuck({ level, state, stop }: Board) {
+  if (won(level, state)) return false
+  return isMaster(stop) ? masterFailed(level, state) : !solve(level, state)
+}
 function showBoard(next: Board | null) {
   board = next
   if (!board) {
@@ -180,7 +186,7 @@ function showBoard(next: Board | null) {
     return
   }
   route = 'game'
-  dialog = solve(board.level, board.state) ? '' : loss(board, p)
+  dialog = stuck(board) ? loss(board, p) : ''
   render(true)
 }
 function begin(key: Run['key'], force = false) {
@@ -290,7 +296,7 @@ function tap(i: number) {
       lesson = turningPoint(board)
       dialog = win(board, reward, previous, reviewing, lesson)
     }
-  } else if (!solve(l, next)) dialog = loss(board, p)
+  } else if (stuck(board)) dialog = loss(board, p)
   commit()
   sound.play(parked ? 'paper' : 'box', i)
   if (departed) sound.play(end ? 'finish' : 'score')
@@ -377,6 +383,10 @@ function useTool(tool: 'undo' | 'hint' | 'slot') {
     delete run.tip
   } else if (tool === 'hint') {
     const best = solve(level, state, board.dispatch ? { last: run.path.at(-1) } : undefined)
+    if (!best && isMaster(board.stop)) {
+      open(loss(board, p))
+      return
+    }
     if (!best || run.tip !== undefined) return
     if (board.dispatch) board.dispatch.attempt.assisted = true
     run.tip = best.path[0]
@@ -425,9 +435,10 @@ function receipt(r: Receipt) {
 function handle(key: string) {
   if (busy) return
   const [id, arg] = key.split(':')
-  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'frost', 'observatory', 'weekly'].includes(id))
+  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'frost', 'observatory', 'master', 'weekly'].includes(id))
     mapSource = key
   switch (id) {
+    case 'master':
     case 'observatory':
     case 'frost':
     case 'harbor':

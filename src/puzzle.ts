@@ -61,6 +61,14 @@ export function blocked(level: Level, state: State, lane: number) {
   return null
 }
 
+/** A master board reports irreversible, mechanically visible failures. */
+export function masterFailed(level: Level, state: State) {
+  return !won(level, state) && (
+    level.lanes.some((lane, i) => lane.slice(state.cursor[i]).some((q) => q.ticket && q.ticket <= state.truck)) ||
+    level.lanes.every((_, i) => !!blocked(level, state, i))
+  )
+}
+
 /** Settle all automatic transfers before accepting another tap, even across trucks. */
 export function move(level: Level, state: State, lane: number): State | null {
   if (blocked(level, state, lane)) return null

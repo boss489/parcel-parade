@@ -1,3 +1,4 @@
+import { playMaster } from './master.ts'
 import { playObservatory } from './observatory.ts'
 import { playFrost } from './frost.ts'
 import { playRoutes } from './routes.ts'
@@ -407,7 +408,9 @@ async function toolsAndReset() {
 
 try {
   console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
-  if (process.argv.includes('--observatory')) {
+  if (process.argv.includes('--master')) {
+    await playMaster({ page, url, tap, read, screen, resize, complete })
+  } else if (process.argv.includes('--observatory')) {
     await playObservatory({ page, url, tap, read, screen, resize, complete })
   } else if (process.argv.includes('--frost')) {
     await playFrost({ page, url, tap, read, screen, resize, complete })

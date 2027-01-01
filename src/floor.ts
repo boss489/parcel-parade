@@ -1,7 +1,7 @@
 import { blockText, coldLoss, missedTicket, practice, soonest, warningForMove } from './practice.ts'
 import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
-import { frost, island, observatory, tripFor, trips } from './trips.ts'
+import { frost, isExpert, isMaster, island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, parcelLabel, stars, symbols, truck } from './art.ts'
 import { btn, modal, resultModal, rewards, round, speaker } from './lobby.ts'
@@ -76,6 +76,7 @@ export function practiceDialog(board: Board, skin: number, choice?: number) {
 function tip({ state: s, level: l, run, stop }: Board) {
   if (run.tip !== undefined) return `힌트 · 왼쪽에서 ${run.tip + 1}번째 줄을 누르세요.`
   if (stop) {
+    if (isMaster(stop)) return stop.coach(s)
     if (stop === island.stops[0] && !run.path.length)
       return '노란 3번 표는 3번 트럭에만 실어요. 대기 칸에 둘 수 없어요.'
     const due = l.lanes.findIndex((row, i) => row[s.cursor[i]]?.ticket === s.truck + 1)
@@ -110,12 +111,12 @@ function tip({ state: s, level: l, run, stop }: Board) {
   return '맨 위 소포를 꺼내세요. 기호가 다르면 잠시 대기해요.'
 }
 
-function lane(l: Level, s: State, i: number) {
+function lane(l: Level, s: State, i: number, master = false) {
   const list = l.lanes[i].slice(s.cursor[i])
   const wait = l.locks[i] - s.truck
   const front = list[0]
   const status = blocked(l, s, i)
-  const risk = warningForMove(l, s, i)
+  const risk = master ? undefined : warningForMove(l, s, i)
   const send = front?.kind === l.order[s.truck]
   let caption = send ? '▲ 적재' : front?.cold ? '대기 2수' : '대기'
   if (wait > 0) caption = `${icon('lock')}${wait}대`
@@ -192,11 +193,12 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
   const title = dispatch ? `주간 ${dispatch.scores.length + 1} / 3` : stop?.title ?? (typeof run.key === 'number' ? run.key + '단계' : label(run.key))
   const theme = dispatch ? 'weekly' : trip ? 'port ' + trip.id + ' ' + stop?.key : ''
   const heading = trip || dispatch ? title : btn('levels', icon('levels') + title, 'map-link', title + ' · 노선도 열기')
-  const tail = !dispatch && !done ? solve(l, s) : null
+  const master = isMaster(stop)
+  const tail = !master && !dispatch && !done ? solve(l, s) : null
   const possible = rating(l, { ...s, parks: s.parks + (tail?.parks ?? 0) })
   const goals = dispatch
     ? `<b>대기 ${s.parks}/${l.par}</b><b>줄 변경 ${laneChanges(run.path)}/${dispatch.leg.target}</b>`
-    : `<span class="potential">최대 ${stars(possible)}</span><b>목표 ${l.par}회</b>`
+    : master ? `<b>목표 ${l.par}회</b>` : `<span class="potential">최대 ${stars(possible)}</span><b>목표 ${l.par}회</b>`
   return `<section class="game ${theme}${numbered ? ' numbered' : ''} ${done ? 'complete' : ''}">
     <header>${back}${speaker()}<h2>${heading}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
@@ -215,7 +217,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
     </div>
     <div class="belts" role="group" aria-label="컨베이어 · 숫자 키 1부터 ${l.lanes.length}까지로 선택" style="--rows:${rows}">${l.lanes
       .map((_, i) => {
-        const { list, aria, caption, style } = lane(l, s, i)
+        const { list, aria, caption, style } = lane(l, s, i, master)
         const last = dispatch && i === run.path.at(-1)
         return btn(
           `lane:${i}`,
@@ -258,7 +260,7 @@ export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress)
     const missed = missedTicket(l, s)
     const reason = missed
       ? `${missed.ticket}번 소포를 남겨 두고 트럭이 떠났어요. 번호표가 붙은 소포를 먼저 실어 보세요.`
-      : trip === frost || trip === observatory ? coldLoss(l, s)
+      : trip === frost || isExpert(trip) ? coldLoss(l, s)
       : trip === island && s.parked.length === l.capacity
         ? '대기 칸이 꽉 찼어요. 한 수 되돌려서 다른 줄을 골라 보세요.'
         : stop.coach(s)
@@ -299,7 +301,7 @@ export function win(board: Board, r: Reward, previous: number, reviewing: boolea
     const stop = board.stop
     const trip = tripFor(stop)
     const next = trip.stops[trip.stops.indexOf(stop) + 1]
-    const prize = previous ? '이미 받은 도장이에요.' : stop.stamp + ' 도장' + (trip === observatory ? '' : rewards(r))
+    const prize = previous ? '이미 받은 도장이에요.' : stop.stamp + ' 도장' + (isExpert(trip) ? '' : rewards(r))
     return resultModal(
       next ? stop.title + ' 성공!' : trip.title + ' 배송 완료!',
       `<div class="stamp-prize">${stamp(stop.stamp, true)}

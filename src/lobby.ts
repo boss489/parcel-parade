@@ -1,10 +1,11 @@
+import { labyrinth } from './master-art.ts'
 import { nightSky } from './observatory-art.ts'
 import { warehouse } from './frost-art.ts'
 import { atlas, districts, type Destination } from './atlas.ts'
 import { skyline } from './route-art.ts'
 import { monday, total as weeklyTotal } from './weekly.ts'
-import { solve } from './puzzle.ts'
-import { available, best, checkpoint, allTrips, frost, harbor, island, observatory, tripFor, type Stop, type Trip } from './trips.ts'
+import { masterFailed, solve } from './puzzle.ts'
+import { available, best, checkpoint, allTrips, frost, harbor, isExpert, island, master, observatory, tripFor, type Stop, type Trip } from './trips.ts'
 import { harborScene, stamp } from './harbor-art.ts'
 import { islandScene, points } from './island-art.ts'
 import { sound } from './sound.ts'
@@ -114,13 +115,19 @@ function tripMap(p: Progress, trip: Trip) {
   const locked = !available(p, trip, stops[0])
   const totalStars = stops.reduce((sum, s) => sum + best(p, s), 0)
   const perfect = totalStars === stops.length * 3
-  const expert = trip === observatory
-  const scene = expert ? nightSky(stops.map((s) => best(p, s)))
+  const expert = isExpert(trip)
+  const scene = trip === master ? labyrinth(stops.map((s) => best(p, s)))
+    : expert ? nightSky(stops.map((s) => best(p, s)))
     : trip === frost ? warehouse(stops.map((s) => s.stamp), collected, perfect)
     : trip === island
       ? islandChart(p, collected, perfect, locked)
       : harborScene(collected, p.skin.truck)
-  const status = expert ? [
+  const status = trip === master ? [
+    '마스터 · 자동 정답 예고 없이 직접 순서를 계획하세요. 힌트는 언제든 무료예요.',
+    '첫 분류기를 통과했어요. 이번에는 번호표 두 장을 잊지 마세요.',
+    '두 문이 열렸어요. 마지막 중앙 관제실에 도전하세요!',
+    perfect ? '별 9개 완성! 미궁의 모든 노선에 불이 켜졌어요.' : '미궁을 통과했어요. 놓친 별에 다시 도전하세요.',
+  ] : expert ? [
     '번호표와 냉장 소포를 함께 보내세요. 별 9개를 모으면 혜성이 나타나요.',
     '망원경을 설치했어요. 이번에는 고리 행성을 찾아보세요.',
     '고리 행성을 찾았어요! 이제 마지막 두 트럭을 함께 보내세요.',
@@ -158,7 +165,7 @@ function tripMap(p: Progress, trip: Trip) {
         let action = score ? '다시 도전' : '도전'
         if (!open) action = locked ? '잠김' : `${i}번 완료 후`
         else if (board)
-          action = solve(stop.level, board.state) ? `이어하기 · ${board.run.path.length}수` : '막힌 판 보기'
+          action = (trip === master ? !masterFailed(stop.level, board.state) : !!solve(stop.level, board.state)) ? `이어하기 · ${board.run.path.length}수` : '막힌 판 보기'
         const label = `${i + 1}. ${stop.title}`
         const goal = `목표 대기 ${stop.level.par}회`
         const detail = score ? `${stop.stamp} 도장 획득, 별 ${score}개`
@@ -212,6 +219,9 @@ function stageMap(p: Progress, reviewing: boolean) {
   const skyStars = observatory.stops.reduce((sum, s) => sum + best(p, s), 0)
   const skyAction = observatory.stops.some((s) => checkpoint(p, s)) ? '이어하기'
     : observatory.stops.every((s) => best(p, s)) ? '다시 도전' : '무료 3판'
+  const masterStars = master.stops.reduce((sum, s) => sum + best(p, s), 0)
+  const masterAction = master.stops.some((s) => checkpoint(p, s)) ? '이어하기'
+    : master.stops.every((s) => best(p, s)) ? '다시 도전' : '무료 3판'
   const filter = reviewing && review.length > 0
   const launch = next
     ? `<span><small>${next.route}</small><b>${next.name}</b></span><strong>${next.resume ? '이어하기' : next.score ? '별 모으기' : '다음 배송'}</strong>`
@@ -226,6 +236,7 @@ function stageMap(p: Progress, reviewing: boolean) {
         ${btn('recommend', icon('play') + launch, 'primary recommend')}
         <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${tripEntry(p, frost)}${weeklyEntry(p)}
           ${btn('observatory', `<span>${stamp('혜성', skyStars === 9)}별빛 관측소</span><small>고급 · ${skyAction} · 별 ${skyStars}/9</small>`, 'port-entry sky-entry')}
+          ${btn('master', `<span>${stamp('관제탑', masterStars === 9)}미궁 물류센터</span><small>마스터 · ${masterAction} · 별 ${masterStars}/9</small>`, 'port-entry maze-entry')}
         </div>
       </div>`}
       <div class="map-label"><h3>${filter ? '놓친 별 ' + review.reduce((n, d) => n + 3 - d.score, 0) + '개' : '기본 노선'}</h3>${toggle}</div>
@@ -364,15 +375,15 @@ export function instructions(stop?: Stop) {
         <p>대기 목표를 지키면 별 3개예요. 힌트와 되돌리기는 무료예요. 되돌리면 남은 수도 돌아와요.</p>
       </div>`,
     )
-  if (trip === observatory)
+  if (isExpert(trip))
     return modal(
-      '별빛 관측소 배송 방법',
+      trip!.title + ' 배송 방법',
       `<div class="manual island-guide">
         <p>맨 위 소포를 눌러 같은 기호 세 개를 실으면 트럭이 떠나요. 다른 기호는 대기 칸에 뒀다가 자동으로 실어요.</p>
         <p class="ticket-rule">${parcel(3, 0, { ticket: 1 })}<b>노란 번호표</b><br>같은 번호의 트럭에만 실어요. 기호가 같아도 다음 트럭으로 미룰 수 없어요.</p>
         <p class="ticket-rule">${parcel(0, 0, { cold: true })}<b>눈꽃 소포</b><br>대기시킨 뒤 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.</p>
         <p class="ticket-rule">${parcel(2, 0, { fragile: true })}<b>유리잔 소포</b><br>대기 칸에 둘 수 없어요. 맞는 트럭이 오면 바로 실으세요.</p>
-        <p>빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요. 대기 목표를 지키면 별 3개예요.</p>
+        <p>${trip === master ? '마스터에서는 자동 위험 예고를 끄고 실제 막힐 때만 실패를 알려요. 다음 트럭과 번호표를 몇 수 앞서 확인하세요. 무료 힌트나 한 수 연습은 언제든 사용할 수 있어요.' : '빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요.'} 대기 목표를 지키면 별 3개예요.</p>
       </div>`,
     )
   if (trip === island)

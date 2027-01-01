@@ -12,6 +12,7 @@
     "test:mobile": "tsx scripts/mobile.ts",
     "test:harbor": "tsx scripts/mobile.ts --harbor",
     "test:island": "tsx scripts/mobile.ts --island",
+    "test:master": "tsx scripts/mobile.ts --master",
     "test:observatory": "tsx scripts/mobile.ts --observatory",
     "test:frost": "tsx scripts/mobile.ts --frost",
     "test:routes": "tsx scripts/mobile.ts --routes",

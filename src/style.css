@@ -1497,12 +1497,12 @@ footer {
 .archipelago {
   width: 100%;
 }
-:is(.island, .frost, .observatory) .port-stop {
+:is(.island, .frost, .observatory, .master) .port-stop {
   padding: 7px 3%;
   margin-top: 9px;
   gap: 3%;
 }
-:is(.island, .frost, .observatory) .brief small {
+:is(.island, .frost, .observatory, .master) .brief small {
   margin: 2px 0 4px;
 }
 :is(.island, .frost) .ticket .rewards {
@@ -1569,10 +1569,10 @@ footer {
     width: 1.1em;
     height: 1.1em;
   }
-  :is(.island, .frost, .observatory) .brief small {
+  :is(.island, .frost, .observatory, .master) .brief small {
     font-size: 13px;
   }
-  :is(.island, .frost, .observatory) .ticket strong {
+  :is(.island, .frost, .observatory, .master) .ticket strong {
     padding-inline: 5px;
   }
 }
@@ -2411,3 +2411,24 @@ footer {
 .contrast .risk .cap {
   background: repeating-linear-gradient(-45deg, #030d1a 0 5px, #3a4253 5px 10px);
 }
+
+/* Optional expert cards share a row so campaign map entry remains compact. */
+.connections .specials .sky-entry, .connections .specials .maze-entry {
+  grid-column: auto;
+  min-height: 54px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.connections .specials .sky-entry small, .connections .specials .maze-entry small {
+  white-space: normal;
+  line-height: 1.15;
+}
+.connections .specials .maze-entry {
+  background: repeating-linear-gradient(110deg, #172f43 0 22px, #214552 22px 44px);
+}
+.master {
+  background: radial-gradient(#a1e8cd45 1px, transparent 2px) 0 0 / 24px 24px, linear-gradient(#18364e, #28715b 65%, #b3d8b3);
+}
+.master .coach { background: #e9f7d6; }
+.maze-map { display: block; width: 100%; }

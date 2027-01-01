@@ -14,7 +14,7 @@ export type Stop = {
   reward: Reward
 }
 export type Trip = {
-  id: 'harbor' | 'island' | 'frost' | 'observatory'
+  id: 'harbor' | 'island' | 'frost' | 'observatory' | 'master'
   title: string
   place: string
   opensAfter: number
@@ -289,8 +289,40 @@ export const observatory: Trip = {
   ],
 }
 
+// Master dispatchers get no unsolicited solvability forecasts. The manifest,
+// deadlines and all tools stay visible; the rating is earned by planning.
+const masterCoach = (s: State) => `대기 칸 ${3 - s.parked.length}개 남음 · 트럭 ${s.truck + 1}번 · 앞으로 세 수를 생각해 보세요.`
+export const master: Trip = {
+  id: 'master',
+  title: '미궁 물류센터',
+  place: '미궁',
+  opensAfter: 0,
+  stops: [
+    {
+      key: 'maze-crossing', title: '교차 분류기', stamp: '교차로',
+      mission: '같은 별이라도 첫 출고와 네 번째 출고를 구별하세요.',
+      result: '복잡하게 얽힌 교차 분류기를 가동했어요!', coach: masterCoach,
+      level: decode('320321 3 0000 6 3*20#6 #132*1C 3*01#52 3D*02', -16), reward: {},
+    },
+    {
+      key: 'maze-gate', title: '이중 봉인', stamp: '이중문',
+      mission: '첫 하트 트럭의 두 장 번호표와 냉장 번개를 챙기세요.',
+      result: '두 개의 봉인이 풀려 모든 트럭이 통과했어요!', coach: masterCoach,
+      level: decode('034230 3 0000 6 #1*4#1*2 33D2 4E*303 0*302#6', -17), reward: {},
+    },
+    {
+      key: 'maze-core', title: '중앙 관제실', stamp: '관제탑',
+      mission: '첫 번개를 보낼 때 다음 물방울·잎사귀까지 계획하세요.',
+      result: '중앙 관제실이 켜졌어요. 미궁의 모든 노선을 완주했어요!', coach: masterCoach,
+      level: decode('412410 3 0000 6 E*2#3#5 11#100 *24*11E 14*04', -18), reward: {},
+    },
+  ],
+}
+
 export const trips = [island, harbor, frost]
-export const allTrips = [...trips, observatory]
+export const allTrips = [...trips, observatory, master]
+export const isExpert = (trip?: Trip) => trip === observatory || trip === master
+export const isMaster = (stop?: Stop) => !!stop && master.stops.includes(stop)
 
 export function tripFor(stop: Stop) {
   return allTrips.find((trip) => trip.stops.includes(stop))!
