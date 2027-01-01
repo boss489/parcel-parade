@@ -4,7 +4,7 @@ import { audit } from '../scripts/audit.ts'
 import { atlas } from '../src/atlas.ts'
 import { practice } from '../src/practice.ts'
 import { fresh, isProgress } from '../src/progress.ts'
-import { masterFailed, move, replay, solve, start, won, type Level, type State } from '../src/puzzle.ts'
+import { bayCargo, bayFor, blocked, masterFailed, move, replay, solve, start, won, type Level, type State } from '../src/puzzle.ts'
 import { rating } from '../src/run.ts'
 import { beginStop, best, checkpoint, finishStop, master, observatory, cleanMaster, markAssisted, mastered, masteryCount, masterPerfect } from '../src/trips.ts'
 import { beginWeekly } from '../src/weekly.ts'
@@ -81,7 +81,7 @@ test('first-click mistakes can take seven to fourteen actual legal taps to becom
     assert.equal(failed.tone,'danger')
   }
 })
-test('master checkpoints, free hints and fifteen stars leave campaign, weekly, expert and currency intact', () => {
+test('master checkpoints, free hints and twenty-one stars leave campaign, weekly, expert and currency intact', () => {
   const p=fresh()
   p.active={key:1,path:[0],extra:0}
   beginWeekly(p,'2026-12-28')
@@ -102,7 +102,7 @@ test('master checkpoints, free hints and fifteen stars leave campaign, weekly, e
   assert.deepEqual(atlas(p),atlas(baseline))
   const {stops,...rest}=p
   assert.deepEqual(rest,baseline)
-  assert.equal(Object.values(stops!).reduce((a,b)=>a+b.best,0),15)
+  assert.equal(Object.values(stops!).reduce((a,b)=>a+b.best,0),21)
 })
 
 test('deeper two-bay boards have exact constrained routes and a greedy direct-first player never wins', () => {
@@ -110,7 +110,7 @@ test('deeper two-bay boards have exact constrained routes and a greedy direct-fi
     { wins: 4, optimal: 4, terminal: 60, random: 0.0001220703125, locks: [2,0,1,0], par: 6 },
     { wins: 72, optimal: 24, terminal: 828, random: 0.0000040187757201646085, locks: [1,0,0,0], par: 5 },
   ]
-  for (const [i, stop] of master.stops.slice(3).entries()) {
+  for (const [i, stop] of master.stops.slice(3,5).entries()) {
     const l = stop.level, expected = cases[i]
     assert.equal(l.capacity,2)
     assert.deepEqual(l.locks, expected.locks)
@@ -179,10 +179,10 @@ test('master medals are earned independently on optimal unassisted replays, only
     assert.ok(mastered(p,stop),'practice never removes a medal')
     assert.ok(isProgress(p))
   }
-  assert.equal(masteryCount(p),5)
+  assert.equal(masteryCount(p),7)
   const {stops,...other}=p
   assert.deepEqual(other,baseline)
-  assert.deepEqual(Object.values(stops!),Array(5).fill({best:3,mastered:true}))
+  assert.deepEqual(Object.values(stops!),Array(7).fill({best:3,mastered:true}))
 })
 
 test('assisted and legacy checkpoints earn stars but require a fresh attempt for mastery', () => {
@@ -238,4 +238,71 @@ test('nonoptimal unassisted clear gets its normal stars, but cannot earn mastery
   assert.ok(isProgress(p))
   p.stops[stop.key].mastered=true
   assert.equal(isProgress(p),false,'a medal requires three recorded stars')
+})
+
+test('two segregated-bay manifests are original, optimal and strictly constrain shared-bay routes', () => {
+  const cases=[
+    {wins:189,optimal:63,terminal:676,random:0.007601737540009145,sharedWins:2466,sharedGreedy:0.08333333333333333},
+    {wins:168,optimal:42,terminal:430,random:0.0017146776406035665,sharedWins:1041,sharedGreedy:0.0234375},
+  ]
+  for(const [i,stop] of master.stops.slice(5).entries()){
+    const l=stop.level, c=cases[i]
+    assert.equal(l.splitParking,true)
+    assert.equal(l.capacity,2)
+    assert.equal(l.par,6)
+    assert.deepEqual(l.lanes.flat().map(x=>x.kind).sort(),l.order.flatMap(k=>[k,k,k]).sort())
+    assert.equal(audit(l).cost,l.par)
+    const path=solve(l,start(l))!.path, end=replay(l,path)!
+    assert.equal(path.length,18)
+    assert.ok(won(l,end))
+    assert.equal(rating(l,end),3)
+    const states=path.map((_,j)=>replay(l,path.slice(0,j+1))!)
+    assert.ok(states.some(s=>s.parked.length===2))
+    for(const s of states)assert.ok(s.parked.length<2 || bayFor(l,s,0)!==bayFor(l,s,1))
+    assert.deepEqual(difficulty(l),{wins:c.wins,optimal:c.optimal,terminal:c.terminal,random:c.random,greedy:0})
+    const shared=difficulty({...l,splitParking:undefined})
+    assert.equal(shared.wins,c.sharedWins)
+    assert.equal(shared.greedy,c.sharedGreedy)
+  }
+})
+test('a matching-head trap only loses with segregated bays, eight or ten legal taps before failure', () => {
+  const cases=[{path:'2111142233',pivot:0},{path:'1122212433413',pivot:5}]
+  for(const [i,c] of cases.entries()){
+    const stop=master.stops[5+i],l=stop.level,path=lanes(c.path)
+    for(let j=0;j<path.length;j++){
+      const s=replay(l,path.slice(0,j))!
+      assert.ok(!masterFailed(l,s))
+      assert.ok(move(l,s,path[j]))
+    }
+    const before=replay(l,path.slice(0,c.pivot))!,wrong=move(l,before,path[c.pivot])!
+    assert.equal(before.parks,wrong.parks)
+    assert.ok(solve(l,before))
+    assert.equal(solve(l,wrong),null)
+    assert.ok(solve({...l,splitParking:undefined},wrong))
+    const end=replay(l,path)!
+    assert.ok(masterFailed(l,end))
+    assert.equal(path.length-c.pivot,i?8:10)
+    const lesson=practice({level:l,state:end,stop,run:{key:stop.key,path,extra:0}})!
+    assert.equal(lesson.failed,path[c.pivot])
+    assert.equal(lesson.tone,'danger')
+    assert.match(lesson.reason,/전용 칸/)
+  }
+})
+test('segregated parking rejects wrong cargo even with a vacant bay and consumes no countdown', () => {
+  const l=master.stops[5].level
+  const ambient=replay(l,lanes('114411342243'))!, cold=replay(l,lanes('11211422'))!
+  assert.equal(ambient.parked.length,1)
+  assert.equal(cold.parked.length,1)
+  assert.equal(bayCargo(l,ambient,0),0)
+  assert.equal(bayCargo(l,ambient,1),-1)
+  assert.equal(bayCargo(l,cold,0),-1)
+  assert.equal(bayCargo(l,cold,1),0)
+  assert.equal(blocked(l,ambient,2),'ambientBay')
+  assert.equal(blocked(l,cold,1),'coldBay')
+  assert.ok(move({...l,splitParking:undefined},ambient,2))
+  assert.ok(move({...l,splitParking:undefined},cold,1))
+  const saved=structuredClone(cold)
+  assert.equal(move(l,ambient,2),null)
+  assert.equal(move(l,cold,1),null)
+  assert.deepEqual(cold,saved)
 })

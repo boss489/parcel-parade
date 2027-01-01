@@ -2456,3 +2456,11 @@ footer {
     white-space: nowrap;
   }
 }
+
+/* Visible, physically fixed cargo classes; labels stay legible in compact practice previews. */
+.bay.ambient-bay, .bay.cold-bay { font-size: clamp(11px, 3vw, 15px); font-weight: 800; position: relative; }
+.bay.ambient-bay { border-color: #ae7833; background: #f4dab0; color: #805015; }
+.bay.cold-bay { border-color: #347bba; background: #cceaff; color: #245a91; }
+.bay.ambient-bay:has(.parcel) { border-style: solid; }
+.bay.cold-bay:has(.remaining) { border-style: solid; border-color: #347bba; }
+.snapshot .bay.ambient-bay, .snapshot .bay.cold-bay { font-size: 10px; }

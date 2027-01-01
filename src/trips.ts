@@ -325,8 +325,22 @@ export const master: Trip = {
     {
       key: 'maze-backflow', title: '역류 냉동선', stamp: '냉동선',
       mission: '대기 두 칸. 지금 실을 수 있는 냉장 소포도 다음 트럭을 생각하세요.',
-      result: '역류 냉동선까지 통과했어요. 미궁 5곳을 정복했어요!', coach: masterCoach(2),
+      result: '역류 냉동선까지 통과했어요. 전용 대기 칸 구역이 열렸어요!', coach: masterCoach(2),
       level: decode('301340 2 1000 5 #33043 30*14 *1A4A 0D3#1*0', -20), reward: {},
+    },
+    {
+      key: 'maze-segregation', title: '분리 적재실', stamp: '분리대',
+      mission: '대기 두 칸은 일반·냉장 전용이에요. 빈칸이 보여도 같은 종류를 연달아 둘 수 없어요.',
+      result: '두 전용 대기 칸을 모두 활용했어요. 다음 구역은 잠금까지 있어요!',
+      coach: (s) => `일반 ${s.parked.some((_, i) => s.chill?.[i] == null) ? '사용 중' : '비었음'} · 냉장 ${s.chill?.some(n => n !== null) ? '사용 중' : '비었음'} · 두 칸은 서로 바꿔 쓸 수 없어요.`,
+      level: { ...decode('123140 2 0000 6 1#1C#2 *1D*4*1 #340*04 *2113#6', -21), splitParking: true }, reward: {},
+    },
+    {
+      key: 'maze-coldgate', title: '이중 냉장 관문', stamp: '이중냉장',
+      mission: '일반·냉장 전용 칸과 잠긴 줄을 함께 계획하세요. 기호가 맞아도 아래 소포를 확인!',
+      result: '마지막 냉장 관문을 통과했어요. 미궁 7곳을 정복했어요!',
+      coach: (s) => `일반 ${s.parked.some((_, i) => s.chill?.[i] == null) ? '사용 중' : '비었음'} · 냉장 ${s.chill?.some(n => n !== null) ? '사용 중' : '비었음'} · 잠금과 다음 트럭을 확인하세요.`,
+      level: { ...decode('310214 2 0010 6 1DB*4 *1331 *2AC4*4 0*011#4', -22), splitParking: true }, reward: {},
     },
   ],
 }

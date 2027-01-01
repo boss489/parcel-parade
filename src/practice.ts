@@ -9,6 +9,8 @@ export const blockText = {
   ticket: '노란 번호표와 트럭 번호가 같을 때만 실을 수 있어요.',
   fragile: '유리잔 표시가 있으면 트럭에 바로 실어야 해요.',
   full: '대기 칸이 꽉 찼어요. 트럭과 같은 기호를 찾아보세요.',
+  coldBay: '냉장 전용 칸에 이미 소포가 있어요. 일반 칸에는 냉장 소포를 둘 수 없어요.',
+  ambientBay: '일반 전용 칸에 이미 소포가 있어요. 냉장 칸에는 일반 소포를 둘 수 없어요.',
 }
 
 export function soonest(s: State) {
@@ -38,7 +40,9 @@ export function coldLoss(level: Level, s: State) {
   if (cold && cold.left < 3 - s.loaded)
     return `${cold.name} 소포는 ${cold.left}수 안에 실어야 하는데 지금 트럭에 ${3 - s.loaded}개가 더 필요해요. 냉장 소포를 더 늦게 꺼내 보세요.`
   // Check ordinary capacity separately before blaming a deadline.
-  const ambient = { ...level, lanes: level.lanes.map((row) => row.map((q) => ({ ...q, cold: false }))) }
+  if (level.splitParking && solve({ ...level, splitParking: undefined }, s))
+    return '냉장 전용 칸과 일반 전용 칸을 나눠 써야 해요. 같은 종류를 연달아 대기시키지 말고 다른 줄부터 살펴보세요.'
+  const ambient = { ...level, splitParking: undefined, lanes: level.lanes.map((row) => row.map((q) => ({ ...q, cold: false }))) }
   if (!solve(ambient, { ...s, chill: undefined })) {
     if (level.lanes.some((row) => row.some((q) => q.ticket)))
       return '이 순서로는 모든 소포를 실을 수 없어요. 번호표가 붙은 소포 앞에 무엇이 있는지 살펴보세요.'

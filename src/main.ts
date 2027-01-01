@@ -6,7 +6,7 @@ import { sound } from './sound.ts'
 import './style.css'
 import './landscape.css'
 import { parcel, truck } from './art.ts'
-import { blocked, masterFailed, move, solve, won } from './puzzle.ts'
+import { bayFor, parkingBay, blocked, masterFailed, move, solve, won } from './puzzle.ts'
 import { load, save, reset, saveIssue } from './save.ts'
 import {
   applyReceipt,
@@ -276,6 +276,7 @@ function tap(i: number) {
   const target = $('.road .truck')!.getBoundingClientRect()
   const current = l.lanes[i][s.cursor[i]]
   const parked = next.parks > s.parks
+  const destinationBay = parkingBay(l, s, current)
   const departed = next.truck > s.truck
   const end = won(l, next)
   run.path.push(i)
@@ -302,7 +303,7 @@ function tap(i: number) {
   if (departed) sound.play(end ? 'finish' : 'score')
   vibrate(end ? [22, 35, 35] : departed ? 24 : 10)
   if (motion()) {
-    fly(parcel(current.kind, p.skin.box, current), from, parked ? bays[s.parked.length] : target)
+    fly(parcel(current.kind, p.skin.box, current), from, parked ? bays[destinationBay] : target)
     if (departed) {
       const remaining = [...next.parked]
       let delay = 85
@@ -310,7 +311,7 @@ function tap(i: number) {
         const at = remaining.indexOf(kind)
         if (at >= 0) remaining.splice(at, 1)
         else {
-          fly(parcel(kind, p.skin.box, { cold: !!s.chill?.[j] }), bays[j], target, delay)
+          fly(parcel(kind, p.skin.box, { cold: !!s.chill?.[j] }), bays[bayFor(l, s, j)], target, delay)
           delay += 45
         }
       })
@@ -361,7 +362,7 @@ function tap(i: number) {
       ).onfinish = () => badge.remove()
     }
   } else {
-    const dest = parked ? app.querySelectorAll('.bay')[s.parked.length] : $('.road .truck')!
+    const dest = parked ? app.querySelectorAll('.bay')[destinationBay] : $('.road .truck')!
     dest.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], {
       delay: 130,
       duration: 150,

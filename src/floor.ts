@@ -5,19 +5,21 @@ import { cleanMaster, masterPerfect, frost, isExpert, isMaster, island, tripFor,
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, parcelLabel, stars, symbols, truck } from './art.ts'
 import { btn, modal, resultModal, rewards, round, speaker } from './lobby.ts'
-import { blocked, front, laneChanges, solve, won, type Level, type Parcel, type State } from './puzzle.ts'
+import { bayCargo, blocked, front, laneChanges, solve, won, type Level, type Parcel, type State } from './puzzle.ts'
 import { label, rating, type Board } from './run.ts'
 import type { Progress, Reward } from './progress.ts'
 
 const toolNames = { undo: '되돌리기', hint: '힌트', slot: '임시 칸' }
-function bay(s: State, i: number, capacity: number, skin: number) {
-  const left = s.chill?.[i]
-  const occupied = i < s.parked.length
-  const name = occupied ? symbols[s.parked[i]] : '비었음'
+function bay(l: Level, s: State, i: number, skin: number) {
+  const index = bayCargo(l, s, i)
+  const occupied = index >= 0
+  const left = occupied ? s.chill?.[index] : undefined
+  const name = occupied ? symbols[s.parked[index]] : '비었음'
   const status = left == null ? '' : ` 냉장 소포, ${left}수 남음`
-  const cargo = !occupied ? 'P' : left == null ? parcel(s.parked[i], skin) : badge(s.parked[i])
+  const dedicated = l.splitParking ? i === 0 ? '일반' : '냉장' : ''
+  const cargo = !occupied ? dedicated || 'P' : left == null ? parcel(s.parked[index], skin) : badge(s.parked[index])
   const timer = left == null ? '' : `<b class="remaining${left < 2 ? ' urgent' : ''}">${left}수</b>`
-  return `<span class="bay ${i >= capacity ? 'extra' : ''}" role="img" aria-label="${i + 1}번 대기 칸 ${name}${status}">
+  return `<span class="bay ${i >= l.capacity ? 'extra' : ''}${dedicated ? (i === 0 ? ' ambient-bay' : ' cold-bay') : ''}" role="img" aria-label="${dedicated ? dedicated + ' 전용' : (i + 1) + '번 대기'} 칸 ${name}${status}">
     ${cargo}${timer}</span>`
 }
 
@@ -38,7 +40,7 @@ function snapshot(l: Level, s: State, skin: number, label: string) {
     : `<span role="img" aria-label="${s.truck + 1}번 ${symbols[target]} 트럭, 3개 중 ${s.loaded}개">${number}${badge(target)}${s.loaded}/3</span>`
   return `<div class="snapshot">
     <b>${label}</b><div class="load">${truckInfo}</div>
-    <div class="slots">${Array.from({ length: cap }, (_, i) => bay(s, i, l.capacity, skin)).join('')}</div>
+    <div class="slots">${Array.from({ length: cap }, (_, i) => bay(l, s, i, skin)).join('')}</div>
     <b class="${cap === s.parked.length ? 'full' : ''}">${cap - s.parked.length}칸</b>
   </div>`
 }
@@ -124,6 +126,9 @@ function lane(l: Level, s: State, i: number, master = false) {
   else if (status === 'ticket') caption = `${front.ticket}번 전용`
   else if (status === 'fragile') caption = '직송만'
   else if (status === 'full') caption = '가득 참'
+  else if (status === 'coldBay') caption = '냉장 찼음'
+  else if (status === 'ambientBay') caption = '일반 찼음'
+  else if (l.splitParking && !send && !status) caption = front?.cold ? '냉장 2수' : '일반 대기'
   else if (risk) caption = `<b>!</b>${risk.short}`
   const aria =
     `${i + 1}번 줄. ${wait > 0 ? `트럭 ${wait}대 후 열림. ` : status ? blockText[status] : send ? '바로 적재' : '대기'} ` +
@@ -184,7 +189,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
     }
   })
   const free = cap - s.parked.length
-  const space = !free ? '가득 참' : free === 1 && s.parked.length ? '1칸 남음' : '대기 칸'
+  const space = l.splitParking ? '전용 대기' : !free ? '가득 참' : free === 1 && s.parked.length ? '1칸 남음' : '대기 칸'
   const usage = dispatch ? `${s.parked.length} / ${cap}` : `누적 ${s.parks}회`
   const scene = !stop ? '' : numbered || trip === frost ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
   const back = dispatch ? round('weekly', 'back', '코스 보기')
@@ -212,7 +217,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
     <div class="parking">
       <b role="img" aria-label="대기 칸 ${free}개 남음, ${usage}"><span class="${free ? '' : 'full'}">${space}</span><small>${usage}</small></b>
       <span class="slots">
-      ${Array.from({ length: cap }, (_, i) => bay(s, i, l.capacity, p.skin.box)).join('')}</span>
+      ${Array.from({ length: cap }, (_, i) => bay(l, s, i, p.skin.box)).join('')}</span>
       <div class="par">${goals}</div>
     </div>
     <div class="belts" role="group" aria-label="컨베이어 · 숫자 키 1부터 ${l.lanes.length}까지로 선택" style="--rows:${rows}">${l.lanes

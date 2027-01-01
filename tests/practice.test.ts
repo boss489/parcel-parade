@@ -15,9 +15,9 @@ function board(level: Level, digits = '', extra = 0): Board {
   return { level, state: replay(level, path, extra)!, run: { key: level.id, path, extra } }
 }
 
-test('all 68 boards preview every optimal tap without choosing a lane or changing the live position', () => {
+test('all 70 boards preview every optimal tap without choosing a lane or changing the live position', () => {
   const fixed = [...levels, ...allTrips.flatMap((trip) => trip.stops.map((stop) => stop.level))]
-  assert.equal(fixed.length, 68)
+  assert.equal(fixed.length, 70)
   let taps = 0
   for (const l of fixed) {
     const live = board(l)
@@ -37,7 +37,7 @@ test('all 68 boards preview every optimal tap without choosing a lane or changin
     assert.equal(practice(live), undefined)
     assert.equal(live.state.parks, l.par)
   }
-  assert.equal(taps, 1023)
+  assert.equal(taps, 1059)
 })
 
 test('a failed direct load reviews the original choice, with capacity and star costs kept separate', () => {

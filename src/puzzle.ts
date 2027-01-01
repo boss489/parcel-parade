@@ -14,6 +14,8 @@ export interface Level {
   /** Minimum number of dispatched trucks required to use each lane. */
   locks: number[]
   capacity: number
+  /** Dedicated ambient and chilled bays. Only used by advanced master boards. */
+  splitParking?: true
   /** Minimum number of manual moves into parking, with no booster. */
   par: number
 }
@@ -47,6 +49,17 @@ export function won(level: Level, state: State): boolean {
   return state.truck === level.order.length
 }
 
+/** Translate the queue indices into physical bays. Split boards dedicate
+ * bay 0 to ambient parcels and bay 1 to cold parcels. */
+export function bayFor(level: Level, s: State, index: number) {
+  return level.splitParking ? (s.chill?.[index] == null ? 0 : 1) : index
+}
+export function bayCargo(level: Level, s: State, bay: number) {
+  return s.parked.findIndex((_, i) => bayFor(level, s, i) === bay)
+}
+export function parkingBay(level: Level, s: State, parcel: Parcel) {
+  return level.splitParking ? (parcel.cold ? 1 : 0) : s.parked.length
+}
 export function blocked(level: Level, state: State, lane: number) {
   if (state.chill?.includes(0)) return 'thawed'
   if (!Number.isInteger(lane) || won(level, state)) return 'empty'
@@ -56,6 +69,7 @@ export function blocked(level: Level, state: State, lane: number) {
   if (item.ticket !== undefined && item.ticket !== state.truck + 1) return 'ticket'
   if (item.kind !== level.order[state.truck]) {
     if (item.fragile) return 'fragile'
+    if (level.splitParking && bayCargo(level, state, parkingBay(level, state, item)) >= 0) return item.cold ? 'coldBay' : 'ambientBay'
     if (state.parked.length >= level.capacity + state.extra) return 'full'
   }
   return null
