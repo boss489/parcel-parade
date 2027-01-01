@@ -46,7 +46,7 @@ test('master shipping manifests require meaningful foresight; every board is a f
   const baseline = difficulty(observatory.stops[2].level)
   const wins = [486, 120, 180], optimal = [486, 24, 120], terminal = [8751, 5516, 64957]
   let last = baseline.random
-  for (const [i, stop] of master.stops.entries()) {
+  for (const [i, stop] of master.stops.slice(0,3).entries()) {
     const l = stop.level
     assert.deepEqual(l.lanes.flat().map(q=>q.kind).sort(), l.order.flatMap(k=>[k,k,k]).sort())
     assert.equal(audit(l).cost, l.par)
@@ -81,7 +81,7 @@ test('first-click mistakes can take seven to fourteen actual legal taps to becom
     assert.equal(failed.tone,'danger')
   }
 })
-test('master checkpoints, free hints and nine stars leave campaign, weekly, expert and currency intact', () => {
+test('master checkpoints, free hints and fifteen stars leave campaign, weekly, expert and currency intact', () => {
   const p=fresh()
   p.active={key:1,path:[0],extra:0}
   beginWeekly(p,'2026-12-28')
@@ -102,5 +102,51 @@ test('master checkpoints, free hints and nine stars leave campaign, weekly, expe
   assert.deepEqual(atlas(p),atlas(baseline))
   const {stops,...rest}=p
   assert.deepEqual(rest,baseline)
-  assert.equal(Object.values(stops!).reduce((a,b)=>a+b.best,0),9)
+  assert.equal(Object.values(stops!).reduce((a,b)=>a+b.best,0),15)
+})
+
+test('deeper two-bay boards have exact constrained routes and a greedy direct-first player never wins', () => {
+  const cases = [
+    { wins: 4, optimal: 4, terminal: 60, random: 0.0001220703125, locks: [2,0,1,0], par: 6 },
+    { wins: 72, optimal: 24, terminal: 828, random: 0.0000040187757201646085, locks: [1,0,0,0], par: 5 },
+  ]
+  for (const [i, stop] of master.stops.slice(3).entries()) {
+    const l = stop.level, expected = cases[i]
+    assert.equal(l.capacity,2)
+    assert.deepEqual(l.locks, expected.locks)
+    assert.deepEqual(l.lanes.flat().map(q=>q.kind).sort(), l.order.flatMap(k=>[k,k,k]).sort())
+    assert.equal(audit(l).cost,expected.par)
+    assert.equal(l.par,expected.par)
+    const path=solve(l,start(l))!.path, end=replay(l,path)!
+    assert.ok(won(l,end))
+    assert.equal(path.length,18)
+    assert.equal(rating(l,end),3)
+    const stats=difficulty(l)
+    assert.equal(stats.wins,expected.wins)
+    assert.equal(stats.optimal,expected.optimal)
+    assert.equal(stats.terminal,expected.terminal)
+    assert.equal(stats.random,expected.random)
+    assert.equal(stats.greedy,0)
+  }
+})
+test('greedy matching heads can create dead ends seven and eleven moves later in the deep maze', () => {
+  const cases=[{path:'444443333222221',pivot:8},{path:'444442211231112',pivot:4}]
+  for(const [i,{path:digits,pivot}] of cases.entries()){
+    const stop=master.stops[3+i], l=stop.level, path=lanes(digits)
+    for(let j=0;j<path.length;j++){
+      const state=replay(l,path.slice(0,j))!
+      assert.ok(!masterFailed(l,state))
+      assert.ok(move(l,state,path[j]))
+    }
+    const before=replay(l,path.slice(0,pivot))!, wrong=move(l,before,path[pivot])!, end=replay(l,path)!
+    assert.equal(wrong.parks,before.parks,'tempting head is immediately matching')
+    assert.ok(solve(l,before))
+    assert.equal(solve(l,wrong),null)
+    assert.ok(masterFailed(l,end))
+    assert.equal(path.length-pivot,i?11:7)
+    const lesson=practice({level:l,state:end,stop,run:{key:stop.key,path,extra:0}})!
+    assert.equal(lesson.failed,path[pivot])
+    assert.deepEqual(lesson.before,before)
+    assert.equal(lesson.tone,'danger')
+  }
 })

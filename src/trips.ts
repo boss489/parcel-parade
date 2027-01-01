@@ -291,7 +291,7 @@ export const observatory: Trip = {
 
 // Master dispatchers get no unsolicited solvability forecasts. The manifest,
 // deadlines and all tools stay visible; the rating is earned by planning.
-const masterCoach = (s: State) => `대기 칸 ${3 - s.parked.length}개 남음 · 트럭 ${s.truck + 1}번 · 앞으로 세 수를 생각해 보세요.`
+const masterCoach = (capacity: number) => (s: State) => `대기 칸 ${capacity - s.parked.length}개 남음 · 트럭 ${s.truck + 1}번 · 앞으로 세 수를 생각해 보세요.`
 export const master: Trip = {
   id: 'master',
   title: '미궁 물류센터',
@@ -301,20 +301,32 @@ export const master: Trip = {
     {
       key: 'maze-crossing', title: '교차 분류기', stamp: '교차로',
       mission: '같은 별이라도 첫 출고와 네 번째 출고를 구별하세요.',
-      result: '복잡하게 얽힌 교차 분류기를 가동했어요!', coach: masterCoach,
+      result: '복잡하게 얽힌 교차 분류기를 가동했어요!', coach: masterCoach(3),
       level: decode('320321 3 0000 6 3*20#6 #132*1C 3*01#52 3D*02', -16), reward: {},
     },
     {
       key: 'maze-gate', title: '이중 봉인', stamp: '이중문',
       mission: '첫 하트 트럭의 두 장 번호표와 냉장 번개를 챙기세요.',
-      result: '두 개의 봉인이 풀려 모든 트럭이 통과했어요!', coach: masterCoach,
+      result: '두 개의 봉인이 풀려 모든 트럭이 통과했어요!', coach: masterCoach(3),
       level: decode('034230 3 0000 6 #1*4#1*2 33D2 4E*303 0*302#6', -17), reward: {},
     },
     {
       key: 'maze-core', title: '중앙 관제실', stamp: '관제탑',
       mission: '첫 번개를 보낼 때 다음 물방울·잎사귀까지 계획하세요.',
-      result: '중앙 관제실이 켜졌어요. 미궁의 모든 노선을 완주했어요!', coach: masterCoach,
+      result: '중앙 관제실이 켜졌어요. 이제 대기 칸이 둘뿐인 심층 구역으로 가요!', coach: masterCoach(3),
       level: decode('412410 3 0000 6 E*2#3#5 11#100 *24*11E 14*04', -18), reward: {},
+    },
+    {
+      key: 'maze-interlock', title: '연동 차단기', stamp: '연동기',
+      mission: '대기 두 칸과 순차 잠금 두 곳. 잎사귀가 맞아도 아래까지 살펴보세요.',
+      result: '순서대로 차단기를 풀고 두 구역을 연결했어요!', coach: masterCoach(2),
+      level: decode('202312 2 2010 6 #52B1 *32223 3*2A2 *2202#2', -19), reward: {},
+    },
+    {
+      key: 'maze-backflow', title: '역류 냉동선', stamp: '냉동선',
+      mission: '대기 두 칸. 지금 실을 수 있는 냉장 소포도 다음 트럭을 생각하세요.',
+      result: '역류 냉동선까지 통과했어요. 미궁 5곳을 정복했어요!', coach: masterCoach(2),
+      level: decode('301340 2 1000 5 #33043 30*14 *1A4A 0D3#1*0', -20), reward: {},
     },
   ],
 }

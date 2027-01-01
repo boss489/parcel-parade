@@ -125,8 +125,10 @@ function tripMap(p: Progress, trip: Trip) {
   const status = trip === master ? [
     '마스터 · 자동 정답 예고 없이 직접 순서를 계획하세요. 힌트는 언제든 무료예요.',
     '첫 분류기를 통과했어요. 이번에는 번호표 두 장을 잊지 마세요.',
-    '두 문이 열렸어요. 마지막 중앙 관제실에 도전하세요!',
-    perfect ? '별 9개 완성! 미궁의 모든 노선에 불이 켜졌어요.' : '미궁을 통과했어요. 놓친 별에 다시 도전하세요.',
+    '두 문이 열렸어요. 중앙 관제실에서 심층 구역의 길을 찾으세요.',
+    '심층 구역은 대기 칸이 둘뿐이에요. 잠긴 줄이 언제 열리는지 계획해요.',
+    '마지막 역류 냉동선이에요. 기호가 맞아도 아래에 있는 소포까지 생각하세요.',
+    perfect ? `별 ${stops.length * 3}개 완성! 미궁의 모든 노선에 불이 켜졌어요.` : '미궁을 통과했어요. 놓친 별에 다시 도전하세요.',
   ] : expert ? [
     '번호표와 냉장 소포를 함께 보내세요. 별 9개를 모으면 혜성이 나타나요.',
     '망원경을 설치했어요. 이번에는 고리 행성을 찾아보세요.',
@@ -221,7 +223,7 @@ function stageMap(p: Progress, reviewing: boolean) {
     : observatory.stops.every((s) => best(p, s)) ? '다시 도전' : '무료 3판'
   const masterStars = master.stops.reduce((sum, s) => sum + best(p, s), 0)
   const masterAction = master.stops.some((s) => checkpoint(p, s)) ? '이어하기'
-    : master.stops.every((s) => best(p, s)) ? '다시 도전' : '무료 3판'
+    : master.stops.every((s) => best(p, s)) ? '다시 도전' : `무료 ${master.stops.length}판`
   const filter = reviewing && review.length > 0
   const launch = next
     ? `<span><small>${next.route}</small><b>${next.name}</b></span><strong>${next.resume ? '이어하기' : next.score ? '별 모으기' : '다음 배송'}</strong>`
@@ -236,7 +238,7 @@ function stageMap(p: Progress, reviewing: boolean) {
         ${btn('recommend', icon('play') + launch, 'primary recommend')}
         <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${tripEntry(p, frost)}${weeklyEntry(p)}
           ${btn('observatory', `<span>${stamp('혜성', skyStars === 9)}별빛 관측소</span><small>고급 · ${skyAction} · 별 ${skyStars}/9</small>`, 'port-entry sky-entry')}
-          ${btn('master', `<span>${stamp('관제탑', masterStars === 9)}미궁 물류센터</span><small>마스터 · ${masterAction} · 별 ${masterStars}/9</small>`, 'port-entry maze-entry')}
+          ${btn('master', `<span>${stamp('관제탑', masterStars === master.stops.length * 3)}미궁 물류센터</span><small>${masterAction === '이어하기' ? '이어하기' : '마스터'} · 별 ${masterStars}/${master.stops.length * 3}</small>`, 'port-entry maze-entry', `미궁 물류센터, 마스터 ${masterAction}, 별 ${masterStars}/${master.stops.length * 3}`)}
         </div>
       </div>`}
       <div class="map-label"><h3>${filter ? '놓친 별 ' + review.reduce((n, d) => n + 3 - d.score, 0) + '개' : '기본 노선'}</h3>${toggle}</div>

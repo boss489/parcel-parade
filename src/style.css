@@ -2432,3 +2432,16 @@ footer {
 }
 .master .coach { background: #e9f7d6; }
 .maze-map { display: block; width: 100%; }
+
+/* Keep the complete first campaign district visible on small portrait phones. */
+@media (max-height: 610px) and (orientation: portrait) {
+  .atlas .connections .specials button {
+    min-height: 48px;
+    padding-block: 2px 3px;
+  }
+  .atlas .connections .specials :is(.sky-entry, .maze-entry) small {
+    font-size: 11px;
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+}
