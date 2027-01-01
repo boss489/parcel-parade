@@ -1,5 +1,5 @@
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
-import { btn, modal, rewards, round } from './lobby.ts'
+import { btn, modal, rewards, round, speaker } from './lobby.ts'
 import { blocked, solve, type Level, type State } from './puzzle.ts'
 import { label, rating, type Board } from './run.ts'
 import type { Progress, Reward } from './progress.ts'
@@ -74,7 +74,7 @@ export function floor(board: Board, p: Progress) {
   const order = l.order.slice(s.truck + 1)
   const restored = run.path.length > 0
   return `<section class="game ${done ? 'complete' : ''}">
-    <header>${round('home', 'back', '홈으로')}<h2>${label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
+    <header>${round('home', 'back', '홈으로')}${speaker()}<h2>${label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
       <div class="road">${truck(target, p.skin.truck, count)}<b>${current + 1} / ${l.order.length}대</b></div>
       <div class="cargo">

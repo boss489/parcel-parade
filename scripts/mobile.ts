@@ -1,3 +1,4 @@
+import { checkAudio } from './audio.ts'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -10,6 +11,7 @@ import type { Run } from '../src/run.ts'
 const tmp = resolve('.tmp')
 mkdirSync(tmp, { recursive: true })
 const workspace = mkdtempSync(join(tmp, 'touch-'))
+const screenshots = join(workspace, 'screens')
 process.env.TMPDIR = workspace
 const { chromium } = await import('playwright')
 const url = 'http://127.0.0.1:5201/parcel-parade/'
@@ -68,7 +70,7 @@ async function resize(size: keyof typeof sizes) {
   )
 }
 async function screen(name: string, targets: string[] = []) {
-  await page.screenshot({ path: `docs/screens/${name}.png`, animations: 'disabled' })
+  await page.screenshot({ path: join(screenshots, `${name}.png`), animations: 'disabled' })
   const { width, height } = page.viewportSize()!
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   assert.ok(overflow <= 1, `${name}: horizontal overflow ${overflow}px`)
@@ -87,8 +89,8 @@ async function screen(name: string, targets: string[] = []) {
   }
 }
 
-const homeButtons = ['start', 'daily', 'levels', 'settings', 'shop', 'hub', 'missions']
-const playButtons = ['lane:0', 'lane:1', 'lane:2', 'undo', 'hint', 'slot', 'restart', 'home', 'help']
+const homeButtons = ['start', 'daily', 'levels', 'sound', 'settings', 'shop', 'hub', 'missions']
+const playButtons = ['lane:0', 'lane:1', 'lane:2', 'undo', 'hint', 'slot', 'restart', 'home', 'sound', 'help']
 type Profile = Omit<Progress, 'active'> & { active: Run | null }
 async function read(): Promise<Profile> {
   return page.evaluate(() => JSON.parse(localStorage.getItem('parcel-parade:save') || '{}').progress)
@@ -393,6 +395,7 @@ async function toolsAndReset() {
 }
 
 try {
+  console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
   await tutorial()
   if (process.env.MOBILE_QUICK !== '1') {
     await campaign()
@@ -404,6 +407,7 @@ try {
     await toolsAndReset()
   }
   await storageFault()
+  await checkAudio(page, tap, screen)
   assert.deepEqual(errors, [])
   console.log(`✓ ${taps} touch actions, no page, console or HTTP errors`)
 } catch (error) {

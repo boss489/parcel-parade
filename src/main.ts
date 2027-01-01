@@ -1,3 +1,4 @@
+import { sound } from './sound.ts'
 import './style.css'
 import { parcel, truck } from './art.ts'
 import { blocked, move, solve, won } from './puzzle.ts'
@@ -176,6 +177,7 @@ function tap(i: number) {
   const lane = act('lane:' + i)!
   const denied = blocked(l, s, i)
   if (denied) {
+    sound.play('tick')
     vibrate([15, 15, 15])
     if (motion())
       lane.animate(
@@ -203,6 +205,8 @@ function tap(i: number) {
     dialog = win(result, reward)
   } else if (!solve(l, next)) dialog = loss(board, p)
   commit()
+  sound.play(parked ? 'paper' : 'box', i)
+  if (departed) sound.play(end ? 'finish' : 'score')
   vibrate(end ? [22, 35, 35] : departed ? 24 : 10)
   if (motion()) {
     fly(parcel(current.kind, p.skin.box, current.fragile), from, parked ? bays[s.parked.length] : target)
@@ -428,6 +432,11 @@ function handle(key: string) {
     case 'duplicate':
       if (lastReceipt) receipt(lastReceipt)
       return
+    case 'sound':
+    case 'music':
+      sound.toggle(id)
+      render(true)
+      return
     case 'motion':
     case 'haptics':
       p.settings[id] = !p.settings[id]
@@ -480,10 +489,20 @@ function handle(key: string) {
   commit()
   render(true)
 }
-app.addEventListener('click', (event) => {
+// Give the decoder a head start on touch. Click also covers keyboard activation
+// and browsers that only allow audio once a pointer has been released.
+function actionFor(event: Event) {
   const button = (event.target as Element).closest<HTMLButtonElement>('button[data-act]')
   if (!button || button.disabled || button.closest('[inert]')) return
-  handle(button.dataset.act!)
+  const key = button.dataset.act!
+  if (key === 'start' || key === 'daily' || key.startsWith('level:') || key.startsWith('lane:'))
+    sound.unlock()
+  return key
+}
+app.addEventListener('pointerdown', actionFor, { passive: true })
+app.addEventListener('click', (event) => {
+  const key = actionFor(event)
+  if (key) handle(key)
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -492,6 +511,7 @@ document.addEventListener('keydown', (e) => {
   }
 })
 function resume() {
+  sound.sync()
   if (document.hidden) return
   const day = today()
   if (day !== lastDay && route === 'home') render()
@@ -502,8 +522,13 @@ function resume() {
   }
 }
 window.addEventListener('pageshow', resume)
+window.addEventListener('pagehide', () => sound.sync(true))
 document.addEventListener('visibilitychange', resume)
 window.addEventListener('storage', (event) => {
+  if (sound.storageChanged(event.key)) {
+    render(true)
+    return
+  }
   if (event.key && !event.key.startsWith('parcel-parade:')) return
   if (status === 'unavailable' || busy) return
   const other = load()

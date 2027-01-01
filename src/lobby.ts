@@ -1,3 +1,4 @@
+import { sound } from './sound.ts'
 import { icon, stars, parcel, truck, logo, sky, badge, symbols } from './art.ts'
 import { hero } from './hero.ts'
 import { label, resolve, today } from './run.ts'
@@ -23,6 +24,8 @@ const words: Record<string, string> = {
 export const btn = (act: string, body: string, cls = '', aria = '', disabled = false) =>
   `<button type="button" data-act="${act}" class="${cls}"${aria ? ` aria-label="${aria}"` : ''}${disabled ? ' disabled' : ''}>${body}</button>`
 export const round = (act: string, id: string, name: string) => btn(act, icon(id), 'round', name)
+export const speaker = () =>
+  round('sound', sound.enabled ? 'speaker' : 'muted', sound.enabled ? '게임 소리 끄기' : '게임 소리 켜기')
 export const token = (id: string, n: number) =>
   `<span class="token" role="img" aria-label="${words[id]} ${n}">${icon(id)}${n.toLocaleString('ko-KR')}</span>`
 export const rewards = (r: Reward) =>
@@ -40,7 +43,7 @@ export function lobby(p: Progress) {
   const done = p.daily[today()]
   const next = unlocked(p)
   return `<section class="home">
-    <header>${wallet(p)}${round('settings', 'settings', '설정')}</header>
+    <header>${wallet(p)}${speaker()}${round('settings', 'settings', '설정')}</header>
     <div class="poster">
       <h1 aria-label="PARCEL PARADE 소포 행진곡">${logo()}<span>소포 행진곡</span></h1>
       ${scene(p)}
@@ -160,11 +163,14 @@ function store(p: Progress, tab: Tab) {
   )
 }
 function settings(p: Progress) {
-  const toggle = (id: keyof Progress['settings'], name: string) => `<section class="row"><b>${name}</b>
-    ${btn(id, p.settings[id] ? '켜짐' : '꺼짐', p.settings[id] ? 'aqua' : '', `${name} ${p.settings[id] ? '켜짐' : '꺼짐'}`)}</section>`
+  const toggle = (id: string, name: string, on: boolean) => `<section class="row"><b>${name}</b>
+    ${btn(id, on ? '켜짐' : '꺼짐', on ? 'aqua' : '', `${name} ${on ? '켜짐' : '꺼짐'}`)}</section>`
   return (
-    toggle('motion', '움직임 효과') +
-    toggle('haptics', '진동') +
+    toggle('sound', '게임 소리', sound.enabled) +
+    toggle('music', '배경 음악', sound.music) +
+    `<p class="note">게임 소리를 끄면 배경 음악과 효과음이 모두 꺼져요.</p>` +
+    toggle('motion', '움직임 효과', p.settings.motion) +
+    toggle('haptics', '진동', p.settings.haptics) +
     `<p class="note">기기의 동작 줄이기 설정을 따릅니다. 진동은 지원하는 기기에서만 작동합니다.</p>
     ${btn('help', `${icon('help')} 배송 방법`, 'wide')}
     <section class="card"><h3>기기에 자동 저장</h3><p>이 브라우저에 진행 기록과 모의 구매 내역을 저장해요. 사이트 데이터를 지우면 기록도 사라져요.</p>

@@ -53,6 +53,8 @@ export function truck(k: number, variant: number, count: number) {
   )
 }
 const icons: Record<string, string> = {
+  speaker: '<path d="M3 11H9L16 5V27L9 21H3Z" fill="#42d8bf"/><path d="M21 11Q26 16 21 21M25 6Q34 16 25 26"/>',
+  muted: '<path d="M3 11H9L16 5V27L9 21H3Z" fill="#c3d6e2"/><path d="M21 12L29 20M29 12L21 20" stroke="#b92f44" stroke-width="3"/>',
   coins:
     '<circle cx="16" cy="16" r="14" fill="#ffac1e"/><circle cx="16" cy="15" r="10.5" fill="#ffdb48" stroke="#f18524"/><path fill="#ff9a1e" stroke="#bf6814" stroke-width="1.3" d="M16 7 19 12 24 13 20 17 21 23 16 20 11 23 12 17 8 13 13 12Z"/><path d="M6 11 10 7" stroke="white"/>',
   gems: '<path d="M2 12 9 4H23L30 12 16 28Z" fill="#47d7ff"/><path d="M2 12H30M10 12 16 28 22 12 16 4Z" fill="#a1faff" stroke="#1e6ca6" stroke-width="1.5"/><path d="M9 8 7 11M14 7 12 10" stroke="white"/>',
