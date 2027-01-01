@@ -1,8 +1,9 @@
+import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
 import { island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
-import { btn, modal, rewards, round, speaker } from './lobby.ts'
+import { btn, resultModal, rewards, round, speaker } from './lobby.ts'
 import { blocked, laneChanges, solve, type Level, type State } from './puzzle.ts'
 import { label, rating, type Board } from './run.ts'
 import type { Progress, Reward } from './progress.ts'
@@ -19,19 +20,23 @@ export const blockText = {
 function tip({ state: s, level: l, run, stop }: Board) {
   if (run.tip !== undefined) return `힌트 · 왼쪽에서 ${run.tip + 1}번째 줄을 누르세요.`
   if (stop) {
+    if (stop === island.stops[0] && !run.path.length)
+      return '노란 3번 표는 3번 트럭에만 실어요. 대기 칸에 둘 수 없어요.'
     const due = l.lanes.findIndex((row, i) => row[s.cursor[i]]?.ticket === s.truck + 1)
     if (due !== -1) return `${s.truck + 1}번 트럭이 왔어요! ${due + 1}번 줄의 노란 번호표를 확인하세요.`
     return stop.coach(s)
   }
   if (l.id === 1) {
-    if (!run.path.length) return '맨 위 하트 소포를 눌러 트럭에 실어 보세요.'
-    if (s.truck === 0 && s.parked.length === 0) return `하트 ${3 - s.loaded}개를 더 실으면 트럭이 출발해요.`
-    if (s.truck === 1 && !s.parked.length) return '이제 물방울 차례예요. 줄마다 맨 위만 꺼내요.'
+    if (!run.path.length) return '맨 위 하트를 눌러 보세요. 같은 기호 3개를 실으면 출발해요.'
+    if (s.parked.length) return `대기 ${s.parks}회 · 맞는 트럭이 오면 자동으로 실려요.`
+    if (s.truck === 0) return `하트 ${3 - s.loaded}개를 더 실으면 트럭이 출발해요.`
+    if (s.truck === 1) return '이제 물방울 차례예요. 줄마다 맨 위만 꺼내요.'
   }
-  if (l.id === 2 && !s.parked.length && s.truck === 0)
-    return '가운데 물방울을 대기 칸에 보내 하트를 꺼내세요.'
-  if (l.id === 3 && s.truck === 0)
-    return `대기 칸은 ${l.capacity + s.extra}칸! 다음 트럭이 가져갈 소포를 골라요.`
+  if (l.id === 2 && s.truck === 0 && !s.extra)
+    return s.parked.length ? '대기 1회! 물방울 트럭이 오면 자동으로 실려요.'
+      : '가운데 물방울을 대기 칸에 보내면 하트가 나와요.'
+  if (l.id === 3 && !run.path.length && !s.extra)
+    return `대기 칸은 ${l.capacity}칸이에요. 대기 ${l.par}회로 마치면 별 3개예요.`
   if (l.id === 9 && s.truck === 0) return '트럭 1대를 보내면 잠긴 줄이 열려요.'
   if (l.id === 17 && s.truck < 2) return '유리잔 표시가 있는 소포는 대기할 수 없어요.'
   if (l.id === 25 && s.truck <= 1) return '같은 기호의 트럭이 다시 와요. 뒤쪽 순서도 살펴보세요.'
@@ -40,7 +45,7 @@ function tip({ state: s, level: l, run, stop }: Board) {
     return '대기 칸이 하나 남았어요. 다음 트럭 순서를 확인하세요.'
   if (s.parked.length) return '대기 중인 소포는 기호가 맞는 트럭에 자동으로 실려요.'
   if (l.id === 0) return `${run.key} · 오늘의 첫 배송에만 보상이 있어요.`
-  if (l.id >= 40) return '바로 실을 수 있는 소포도 잠시 남겨 두면 도움이 돼요.'
+  if (l.id >= 40) return '같은 기호가 여러 줄에 있으면 그 아래 소포도 살펴보세요.'
   return '맨 위 소포를 꺼내세요. 기호가 다르면 잠시 대기해요.'
 }
 
@@ -66,7 +71,25 @@ function lane(l: Level, s: State, i: number) {
     style: wait > 0 ? 'locked' : !front ? 'empty' : status ? 'stopped' : send ? 'send' : 'park',
   }
 }
-export function floor(board: Board, p: Progress) {
+
+type Guidance = { guideHidden: boolean; reviewing: boolean; lesson?: Lesson }
+function coach(board: Board, p: Progress, { guideHidden: hidden, lesson }: Guidance, scene: string) {
+  const { level, state, run, dispatch } = board
+  const show = !hidden || run.tip !== undefined
+  const record = personalBest(p, board)
+  const progress = record ? `내 최고 · 별 ${record}개` : `남은 트럭 ${level.order.length - state.truck}대`
+  const revisit = show && lesson && atTurningPoint(run, lesson)
+  const message = dispatch ? weeklyCoach(board, dispatch, show)
+    : revisit ? `지난번엔 여기서 ${lesson.lane + 1}번 줄을 눌렀어요. 다른 줄을 살펴보세요.`
+    : show ? tip(board) : progress
+  const sample = level.id === 1 && show && !revisit ? badge(level.order[state.truck]) : ''
+  return `<div class="coach${revisit ? ' revisit' : ''}">${scene || sample}
+    <span role="status" class="cue">${message}</span>
+    ${run.tip !== undefined ? '' : btn('guide', hidden ? '안내 보기' : '×', hidden ? 'guide' : 'guide dismiss', hidden ? '안내 보기' : '안내 숨기기')}
+  </div>`
+}
+
+export function floor(board: Board, p: Progress, guidance: Guidance) {
   const { run, level: l, state: s, stop, dispatch } = board
   const trip = stop && tripFor(stop)
   const numbered = dispatch ? l.lanes.some((row) => row.some((q) => q.ticket)) : trip === island
@@ -86,14 +109,18 @@ export function floor(board: Board, p: Progress) {
   const names = order.map((k, i) => (numbered ? current + i + 2 + '번 ' : '') + symbols[k])
   const scene = !stop ? '' : numbered ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
   const back = dispatch ? round('weekly', 'back', '코스 보기')
+    : trip && guidance.reviewing ? round('levels', 'back', '노선도로')
     : trip ? round(trip.id, 'back', trip.place + ' 지도로') : round('home', 'back', '홈으로')
-  const title = dispatch ? `주간 ${dispatch.scores.length + 1} / 3` : stop?.title ?? label(run.key)
+  const title = dispatch ? `주간 ${dispatch.scores.length + 1} / 3` : stop?.title ?? (typeof run.key === 'number' ? run.key + '단계' : label(run.key))
   const theme = dispatch ? 'weekly' + (numbered ? ' numbered' : '') : trip ? 'port ' + trip.id + ' ' + stop?.key : ''
+  const heading = trip || dispatch ? title : btn('levels', icon('levels') + title, 'map-link', title + ' · 노선도 열기')
+  const tail = !dispatch && !done ? solve(l, s) : null
+  const possible = rating(l, { ...s, parks: s.parks + (tail?.parks ?? 0) })
   const goals = dispatch
     ? `<b>대기 ${s.parks}/${l.par}</b><b>줄 변경 ${laneChanges(run.path)}/${dispatch.leg.target}</b>`
-    : `${stars(rating(l, s))}<b>목표 ${l.par}회</b>`
+    : `<span class="potential">최대 ${stars(possible)}</span><b>목표 ${l.par}회</b>`
   return `<section class="game ${theme} ${done ? 'complete' : ''}">
-    <header>${back}${speaker()}<h2>${title}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
+    <header>${back}${speaker()}<h2>${heading}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
       <div class="road">${truck(target, p.skin.truck, count)}<b>${truckLabel}</b></div>
       <div class="cargo">
@@ -121,7 +148,7 @@ export function floor(board: Board, p: Progress) {
         )
       })
       .join('')}</div>
-    <div class="coach" role="status">${scene}${done ? '마지막 트럭이 출발했어요!' : dispatch ? weeklyCoach(board, dispatch) : tip(board)}</div>
+    ${done ? '<div class="coach">마지막 트럭이 출발했어요!</div>' : coach(board, p, guidance, scene)}
     <footer>${
       trip || dispatch
         ? `
@@ -155,59 +182,68 @@ export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress)
       : trip === island && s.parked.length === l.capacity
         ? '대기 칸이 꽉 찼어요. 한 수 되돌려서 다른 줄을 골라 보세요.'
         : stop.coach(s)
-    return modal(
+    return resultModal(
       '배송이 막혔어요',
       `<div class="resultIcon">${icon('lock')}</div>
-    <p>${stop.title} · ${reason}</p>
-    ${btn('undo', icon('undo') + '무료로 한 수 되돌리기', 'primary wide')}
-    ${btn('retry', '무료로 다시 도전', 'wide')}
-    ${btn(trip.id, trip.place + ' 지도로', 'plain wide')}`,
-      false,
+      <p>${stop.title} · ${reason}</p>`,
+      `${btn('undo', icon('undo') + '무료로 한 수 되돌리기', 'primary wide')}
+      ${btn('retry', '무료로 다시 도전', 'wide')}
+      ${btn(trip.id, trip.place + ' 지도로', 'plain wide')}`,
     )
   }
   const rescue = !s.extra && p.tools.slot > 0 && solve(l, { ...s, extra: 1 })
-  return modal(
+  return resultModal(
     '배송이 막혔어요',
     `<div class="resultIcon">${icon('lock')}</div>
-    <p>남은 순서로는 모두 실을 수 없어요.<br>${s.parked.length === l.capacity + s.extra ? '다음 트럭이 쓸 대기 칸을 남겨 보세요.' : '잠금과 직송 소포의 위치를 살펴보세요.'}</p>
-    ${btn('retry', '무료로 다시 도전', 'primary wide')}
+    <p>남은 순서로는 모두 실을 수 없어요.<br>${s.parked.length === l.capacity + s.extra ? '다음 트럭이 쓸 대기 칸을 남겨 보세요.' : '잠금과 직송 소포의 위치를 살펴보세요.'}</p>`,
+    `${btn('retry', '무료로 다시 도전', 'primary wide')}
     ${p.tools.undo ? btn('undo', `${icon('undo')}한 수 되돌리기 · ${p.tools.undo}개`, 'wide') : ''}
     ${rescue ? btn('slot', `${icon('slot')}임시 칸 열기 · ${p.tools.slot}개`, 'wide') : ''}
     ${btn('home', '홈으로', 'plain wide')}`,
-    false,
   )
 }
-export function win(board: Board, r: Reward) {
+function comparison(board: Board, previous: number, pivot?: Lesson) {
+  const { level, state } = board
+  const now = rating(level, state)
+  const record = !previous ? '' : now > previous ? `최고 기록 경신! 별 ${previous}개 → ${now}개`
+    : `내 최고 별 ${previous}개 · 이번 판 별 ${now}개`
+  const lesson = state.extra ? '임시 칸 없이 목표를 맞추면 별 3개예요.'
+    : pivot ? `대기 ${state.parks - level.par}회 줄이기 · ${pivot.prefix.length + 1}번째에 ${pivot.lane + 1}번 줄 대신 다른 줄을 골라 보세요.` : ''
+  return record || lesson ? `<div class="comparison">${record ? `<b>${record}</b>` : ''}${lesson}</div>` : ''
+}
+
+export function win(board: Board, r: Reward, previous: number, reviewing: boolean, lesson?: Lesson) {
   const { level: l, state: s, run } = board
+  const reviewLink = btn('levels', '노선도로 돌아가기', 'primary wide')
   if (board.stop) {
     const stop = board.stop
     const trip = tripFor(stop)
     const next = trip.stops[trip.stops.indexOf(stop) + 1]
     const first = Object.keys(r).length > 0
-    return modal(
+    return resultModal(
       next ? stop.title + ' 성공!' : trip.title + ' 배송 완료!',
       `<div class="stamp-prize">${stamp(stop.stamp, true)}
         <div>${stars(rating(l, s))}<br>대기 ${s.parks}회 / 목표 ${l.par}회</div>
       </div>
-      <p>${stop.result}</p>
-      <div class="bounty">${first ? stop.stamp + ' 도장 ' + rewards(r) : '이미 받은 도장이에요.'}</div>
-      ${next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn(trip.id, trip.place + ' 도장 모아 보기', 'primary wide')}
+      ${previous ? '' : `<p>${stop.result}</p>`}
+      ${comparison(board, previous, lesson)}`,
+      `<div class="bounty">${first ? stop.stamp + ' 도장 ' + rewards(r) : '이미 받은 도장이에요.'}</div>
+      ${reviewing ? reviewLink : next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn(trip.id, trip.place + ' 도장 모아 보기', 'primary wide')}
       <div class="pair">${btn('retry', '다시 도전')}${next ? btn(trip.id, trip.place + ' 지도') : btn('home', '홈으로')}</div>`,
-      false,
     )
   }
-  const unlocked = trips.find((trip) => trip.opensAfter === run.key)
+  const unlocked = !previous && trips.find((trip) => trip.opensAfter === run.key)
   const more = typeof run.key === 'number' && run.key < 48
-  return modal(
-    l.id === 48 ? '전 노선 배송 완료!' : '배송 완료!',
+  return resultModal(
+    l.id === 48 ? '기본 노선 배송 완료!' : '배송 완료!',
     `
     <div class="prize">${stars(rating(l, s))}</div>
     <h3>${label(run.key)} · 트럭 ${s.truck}대</h3>
     <p>대기 ${s.parks}회 / 목표 ${l.par}회${s.extra ? ' · 임시 칸 사용' : ''}</p>
-    <div class="bounty">${Object.keys(r).length ? rewards(r) : '오늘의 보상을 이미 받았어요.'}</div>
-    ${more ? btn('next', `${icon('play')}다음 스테이지`, 'primary wide') : btn('levels', l.id === 48 ? '노선도에서 별 모으기' : '노선도로', 'primary wide')}
+    ${comparison(board, previous, lesson)}`,
+    `<div class="bounty">${Object.keys(r).length ? rewards(r) : '오늘의 보상을 이미 받았어요.'}</div>
+    ${reviewing ? reviewLink : more ? btn('next', `${icon('play')}${l.id + 1}단계로`, 'primary wide') : btn('levels', l.id === 48 ? '다음 배송 찾기' : '노선도로', 'primary wide')}
     ${unlocked ? btn(unlocked.id, unlocked.title + ' 도전하기', 'wide aqua') : ''}
     <div class="pair">${btn('retry', '다시 도전')}${btn('home', '홈으로')}</div>`,
-    false,
   )
 }

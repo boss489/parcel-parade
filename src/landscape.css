@@ -1,0 +1,252 @@
+/* Keep the full conveyor height beside the manifest on short, wide screens. */
+@media (orientation: landscape) and (max-height: 640px) and (min-width: 480px) {
+  #app {
+    width: min(100%, 980px);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    overflow: auto;
+  }
+  .screen {
+    min-height: 312px;
+  }
+  .screen:has(.warning) {
+    min-height: 364px;
+  }
+  .home {
+    display: grid;
+    grid-template-columns: 48% 52%;
+    grid-template-rows: auto 1fr;
+    background: linear-gradient(90deg, var(--sky) 48%, var(--sand) 48%);
+  }
+  .home header {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .home .wallet {
+    gap: 9px;
+  }
+  .home .wallet .token {
+    padding: 0 6px 0 26px;
+    font-size: 14px;
+    min-width: 55px;
+  }
+  .home .wallet .ic {
+    width: 30px;
+    height: 30px;
+    top: 0;
+  }
+  .poster {
+    overflow: hidden;
+  }
+  .poster h1 {
+    width: 82%;
+  }
+  .poster .pp-hero {
+    height: min(52dvh, 35vw);
+    margin-bottom: 0;
+  }
+  .dock {
+    grid-area: 1 / 2 / 3 / 3;
+    justify-content: center;
+    padding-inline: 4%;
+  }
+  .launch {
+    font-size: clamp(21px, 3vw, 27px);
+  }
+  .dock .today .rewards {
+    flex-wrap: nowrap;
+    gap: 1px;
+  }
+  .today .token {
+    gap: 1px;
+  }
+  .dock .specials button {
+    font-size: clamp(12px, 2.1vw, 16px);
+  }
+  .dock nav button {
+    font-size: 15px;
+  }
+  .page {
+    max-width: 470px;
+    margin: auto;
+  }
+  .page.atlas {
+    max-width: none;
+  }
+  .atlas .scroll {
+    padding: 10px 2% calc(var(--bottom) + 8px);
+  }
+  .districts, .connections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  .panorama h3 {
+    font-size: 17px;
+  }
+  .panorama small, .panorama b {
+    font-size: 12px;
+  }
+  .connections .specials button {
+    font-size: clamp(13px, 1.9vw, 16px);
+  }
+  .connections .specials button > span:first-child svg {
+    width: 1.35em;
+  }
+  .atlas .map .ic {
+    width: clamp(14px, 2.5vw, 19px);
+    height: 18px;
+  }
+  .game {
+    display: grid;
+    padding-inline: 9px;
+    grid-template-columns: max(clamp(251px, 52vw, 278px), 44%) 1fr;
+    grid-template-rows: 45px minmax(72px, 1.4fr) minmax(50px, 1fr) minmax(52px, auto) minmax(54px, 1fr);
+    gap: clamp(5px, 1.8dvh, 11px) 12px;
+  }
+  .game > * {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+  .game header {
+    gap: 4px;
+    padding: 0;
+  }
+  .game header h2, .map-link {
+    font-size: clamp(15px, 2.1vw, 19px);
+  }
+  .game .map-link {
+    gap: 2px;
+  }
+  .game .cargo {
+    padding-inline: 2%;
+  }
+  .game .target {
+    font-size: 17px;
+    gap: 2px;
+  }
+  .game .target b {
+    padding: 2px 5px;
+  }
+  .game .order {
+    gap: 2px;
+    font-size: 13px;
+  }
+  .game .order .badge {
+    width: 20px;
+  }
+  .game .parking {
+    padding: 3px 6px;
+    gap: 2%;
+  }
+  .parking > b, .par b, .par, .tool, .game .coach {
+    font-size: 14px;
+  }
+  .tool {
+    padding: 0 1px 4px;
+  }
+  .belts {
+    grid-area: 1 / 2 / -1 / 3;
+  }
+  .axle, .cap {
+    font-size: 14px;
+  }
+  .cap {
+    height: 28px;
+  }
+  .axle {
+    height: 22px;
+  }
+  .shade {
+    position: fixed;
+    padding-inline: 24px;
+    width: 100%;
+  }
+  .modal {
+    max-width: 450px;
+  }
+  .modal:has(.recap) {
+    display: grid;
+    max-width: 710px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    column-gap: 4%;
+    padding: 16px 3%;
+  }
+  .result-actions {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+  }
+  .result-actions > :first-child {
+    margin-top: 0;
+  }
+  .result-actions button {
+    font-size: 15px;
+    padding-inline: 5px;
+  }
+  .result-actions .pair {
+    gap: 6px;
+  }
+  .recap p, .recap h3, .recap .stamp-prize {
+    margin-top: 7px;
+    font-size: 15px;
+  }
+  .recap .weekly-sum {
+    margin-block: 6px;
+    font-size: 18px;
+  }
+  .recap .breakdown {
+    font-size: 14px;
+  }
+  .recap .breakdown td {
+    padding-block: 3px;
+  }
+  #toast {
+    left: 25%;
+    max-width: 44%;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 539px) {
+  .home header {
+    grid-column: 1 / -1;
+  }
+  .home .dock {
+    grid-row: 2;
+    padding-inline: 2%;
+  }
+  .home .specials button {
+    font-size: 11px;
+  }
+  .game {
+    gap: 5px 8px;
+    padding-inline: 6px;
+  }
+  .game header {
+    gap: 2px;
+  }
+  .game .target, .game header h2, .game .map-link {
+    font-size: 14px;
+  }
+  .game .axle, .game .cap, .game .tool {
+    font-size: 12px;
+  }
+  .game .coach {
+    font-size: 13px;
+  }
+  .game .order .badge {
+    width: 17px;
+  }
+  .game .belt {
+    padding-inline: 1px;
+  }
+  .game .parking .stars {
+    font-size: 12px;
+  }
+  .connections, .districts {
+    grid-template-columns: 1fr;
+  }
+  .shade {
+    padding-inline: 10px;
+  }
+}

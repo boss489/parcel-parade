@@ -1,3 +1,4 @@
+import { playRoutes } from './routes.ts'
 import { playWeekly } from './weekly.ts'
 import { playIsland } from './island.ts'
 import { playHarbor } from './harbor.ts'
@@ -66,7 +67,7 @@ async function tap(name: string) {
 }
 async function resize(size: keyof typeof sizes) {
   await page.setViewportSize(sizes[size])
-  await page.locator('#rotate').waitFor({ state: size === 'landscape' ? 'visible' : 'hidden' })
+  await page.locator('#app .screen').waitFor()
   await page.waitForFunction(
     ([w, h]) => innerWidth === w && innerHeight === h,
     [sizes[size].width, sizes[size].height],
@@ -85,8 +86,8 @@ async function screen(name: string, targets: string[] = []) {
         b.y >= -1 &&
         b.x + b.width <= width + 1 &&
         b.y + b.height <= height + 1 &&
-        b.width >= 40 &&
-        b.height >= 40,
+        b.width >= 44 &&
+        b.height >= 44,
       `${name}: ${target} outside viewport or too small: ${JSON.stringify(b)}`,
     )
   }
@@ -153,7 +154,7 @@ async function tutorial() {
   const saved = await read()
   assert.deepEqual(saved.active?.path, [0])
   await resize('landscape')
-  await screen('landscape')
+  await screen('landscape', playButtons)
   await resize('phone')
   const cdp = await context.newCDPSession(page)
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' })
@@ -369,7 +370,12 @@ async function upgradesAndShop() {
 }
 
 async function toolsAndReset() {
-  await tap('start')
+  // All 48 campaign stops are complete. Home now recommends the first island.
+  assert.match(await action('start').innerText(), /소라 해변/)
+  await tap('levels')
+  await action('level:48').scrollIntoViewIfNeeded()
+  await screen('atlas-final-district', ['level:48'])
+  await tap('level:48')
   const before = await read()
   await tap('hint')
   assert.equal((await read()).tools.hint, before.tools.hint - 1)
@@ -399,7 +405,9 @@ async function toolsAndReset() {
 
 try {
   console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
-  if (process.argv.includes('--weekly')) {
+  if (process.argv.includes('--routes')) {
+    await playRoutes({ page, url, tap, read, screen, resize, complete })
+  } else if (process.argv.includes('--weekly')) {
     await playWeekly({ page, url, tap, read, screen, resize, complete })
   } else if (process.argv.includes('--island')) {
     await playIsland({ page, url, tap, read, screen, resize, complete })

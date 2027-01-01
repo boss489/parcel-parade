@@ -146,7 +146,7 @@ export async function playHarbor({ page, url, tap, read, screen, resize, complet
       assert.match(await page.locator('.coach').innerText(), /별 3개 준비 완료/)
       await screen('port-chain-ready-320', controls)
       await resize('landscape')
-      assert.ok(await page.locator('#rotate').isVisible())
+      await screen('harbor-landscape', controls)
       await resize('phone')
     }
     const saved = await read()

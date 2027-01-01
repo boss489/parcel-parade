@@ -114,7 +114,7 @@ export async function playIsland({ page, url, tap, read, screen, resize, complet
     }
     if (i === 4) {
       await resize('landscape')
-      assert.ok(await page.locator('#rotate').isVisible())
+      await screen('island-landscape', controls)
       await resize('small')
       await screen('island-final-resumed', controls)
     }

@@ -1,3 +1,5 @@
+import { atlas, districts, type Destination } from './atlas.ts'
+import { skyline } from './route-art.ts'
 import { monday, total as weeklyTotal } from './weekly.ts'
 import { solve } from './puzzle.ts'
 import { available, best, checkpoint, harbor, island, tripFor, type Stop, type Trip } from './trips.ts'
@@ -6,9 +8,8 @@ import { islandScene, points } from './island-art.ts'
 import { sound } from './sound.ts'
 import { icon, stars, parcel, truck, logo, sky, badge, symbols } from './art.ts'
 import { hero } from './hero.ts'
-import { label, resolve, today } from './run.ts'
+import { label, today } from './run.ts'
 import {
-  unlocked,
   missions,
   items,
   packs,
@@ -39,9 +40,7 @@ export const rewards = (r: Reward) =>
     .join('')}</span>`
 const wallet = (p: Progress) => `<div class="wallet">${token('coins', p.coins)}${token('gems', p.gems)}</div>`
 const scene = (p: Progress) => hero(p.skin.truck, p.skin.box, p.skin.workshop, p.hub - 1)
-const total = (p: Progress) => p.stars.reduce((sum, n) => sum + n, 0)
 const nav = { levels: '노선도', missions: '미션', hub: '허브', shop: '상점' }
-export const routes = ['갈매기 부두', '컨테이너 거리', '유리 공방', '순환 철도', '바다 대교', '등대 터미널']
 function tripEntry(p: Progress, trip: Trip) {
   const { stops, id, title, opensAfter } = trip
   const collected = stops.filter((s) => best(p, s)).length
@@ -58,13 +57,18 @@ function tripEntry(p: Progress, trip: Trip) {
   )
 }
 
+function weeklyEntry(p: Progress) {
+  const record = p.weekly?.[monday()]
+  const status = record?.attempt ? '이어하기' : record?.best ? weeklyTotal(record.best) + '점' : '세 판 도전'
+  return btn('weekly', `<span>${icon('cup')}주간 배송</span><small>${status}</small>`, 'weekly-entry')
+}
+
 export function lobby(p: Progress) {
-  const run = resolve(p.active, unlocked(p))?.run
+  const { active, cleared, count, next } = atlas(p)
   const ready = missions(p).some((m) => !m.claimed && m.count >= m.goal)
   const done = p.daily[today()]
-  const record = p.weekly?.[monday()]
-  const weekly = record?.attempt ? '이어하기' : record?.best ? weeklyTotal(record.best) + '점' : '세 판 도전'
-  const next = unlocked(p)
+  const launch = active || next?.resume ? '이어하기' : !next ? '주간 배송' : next.score ? '별 모으기' : '배송 시작'
+  const destination = active ? label(active.key) : next?.name ?? `${count}곳 완료`
   return `<section class="home">
     <header>${wallet(p)}${speaker()}${round('settings', 'settings', '설정')}</header>
     <div class="poster">
@@ -72,16 +76,16 @@ export function lobby(p: Progress) {
       ${scene(p)}
     </div>
     <div class="dock">
-      ${btn('start', `${icon('play')}<b>${run ? '이어하기' : p.stars[47] ? '다시 도전' : '배송 시작'}</b><small>${label(run?.key ?? next)}</small>`, 'primary launch')}
+      ${btn('start', `${icon('play')}<b>${launch}</b><small>${destination}</small>`, 'primary launch')}
       <div class="specials">
         ${btn('daily', `<span>${icon('day')}오늘의 배송</span>${done ? stars(done) : rewards({ coins: 60, gems: 6 })}`, 'today')}
-        ${btn('weekly', `<span>${icon('cup')}주간 배송</span><small>${weekly}</small>`, 'weekly-entry')}
+        ${weeklyEntry(p)}
         ${tripEntry(p, island)}
         ${tripEntry(p, harbor)}
       </div>
       <nav>${Object.entries(nav)
         .map(([k, v]) =>
-          btn(k, `${icon(k)}${v}${k === 'missions' && ready ? '<i aria-label="받을 보상 있음">!</i>' : ''}`),
+          btn(k, `${icon(k)}${v}${k === 'levels' ? `<small class="nav-count">${cleared}/${count}</small>` : ''}${k === 'missions' && ready ? '<i aria-label="받을 보상 있음">!</i>' : ''}`),
         )
         .join('')}</nav>
     </div></section>`
@@ -156,30 +160,55 @@ function tripMap(p: Progress, trip: Trip) {
   </div>`
 }
 
-function stageMap(p: Progress) {
-  const next = unlocked(p)
-  return (
-    `<div class="summary">${p.stars.filter(Boolean).length} / 48 배송 완료 <span>${token('star', total(p))} / 144</span></div>` +
-    routes
-      .map(
-        (title, j) =>
-          `<section class="district"><h3>${String(j + 1).padStart(2, '0')} &nbsp;${title}</h3><div class="map">${Array.from(
-            { length: 8 },
-            (_, i) => {
-              const num = 8 * j + i + 1,
-                n = p.stars[num - 1]
-              return btn(
-                'level:' + num,
-                `${num}${num > next ? icon('lock') : stars(n)}`,
-                num === next && !n ? 'primary' : '',
-                `스테이지 ${num}, ${num > next ? '잠김' : `별 ${n}개`}`,
-                num > next,
-              )
-            },
-          ).join('')}</div></section>`,
-      )
-      .join('')
-  )
+function district(places: Destination[], index: number) {
+  const [title, lesson] = districts[index]
+  const starsEarned = places.reduce((sum, d) => sum + d.score, 0)
+  return `<section class="district zone-${index}">
+    <div class="panorama">
+      <h3>${title}</h3>
+      <small>${lesson}</small>
+      <b>${icon('star')}${starsEarned}/24</b>
+      ${skyline(index)}
+    </div>
+    <div class="map">${places.map(({ action, score, open, resume, name }, i) => {
+      const num = index * 8 + i + 1
+      const caption = resume ? '진행 중' : !open ? '잠김' : score ? '최고 별 ' + score + '개' : '다음 배송'
+      const marker = !open ? icon('lock') : resume ? '진행 중' : score ? stars(score) : '출발'
+      return btn(action, `${num}<small>${marker}</small>`, open && (resume || !score) ? 'primary' : '',
+        `${title} ${name}, ${caption}${resume && score ? ', 최고 별 ' + score + '개' : ''}`, !open)
+    }).join('')}</div>
+  </section>`
+}
+
+function reviewRow(place: Destination) {
+  const { action, name, route, par, score, resume } = place
+  return btn(action,
+    `<span><b>${name} · ${route}</b><small>${resume ? '이어하기' : '별 3개 목표'} · 대기 ${par}회</small></span>
+    ${stars(score)}${icon('play')}`, 'review-row',
+    `${name} ${route}, 내 최고 별 ${score}개, 목표 대기 ${par}회, ${resume ? '이어하기' : '다시 도전'}`)
+}
+
+function stageMap(p: Progress, reviewing: boolean) {
+  const { campaign, cleared, count, stars, next, review } = atlas(p)
+  const filter = reviewing && review.length > 0
+  const launch = next
+    ? `<span><small>${next.route}</small><b>${next.name}</b></span><strong>${next.resume ? '이어하기' : next.score ? '별 모으기' : '다음 배송'}</strong>`
+    : `<b>별 ${stars}개 완성!</b><strong>주간 배송</strong>`
+  const toggle = review.length ? btn('review', filter ? '전체 노선' : `별 더 모으기 · ${review.length}곳`, 'filter') : ''
+  return `<section class="page atlas">
+    <header>${round('home', 'back', '홈으로')}<h2>노선도</h2>
+      <div class="mileage" role="img" aria-label="배송 ${count}곳 중 ${cleared}곳 완료, 별 ${count * 3}개 중 ${stars}개">${cleared} / ${count}곳<span>${icon('star')}${stars} / ${count * 3}</span></div>
+    </header>
+    <div class="scroll">
+      ${filter ? '' : `<div class="connections">
+        ${btn('recommend', icon('play') + launch, 'primary recommend')}
+        <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${weeklyEntry(p)}</div>
+      </div>`}
+      <div class="map-label"><h3>${filter ? '놓친 별 ' + review.reduce((n, d) => n + 3 - d.score, 0) + '개' : '기본 노선'}</h3>${toggle}</div>
+      ${filter ? `<p>내 최고 별점이에요. 임시 칸 없이 대기 목표를 맞추면 별 3개를 받아요.</p>${review.map(reviewRow).join('')}`
+        : `<div class="districts">${districts.map((_, i) => district(campaign.slice(i * 8, i * 8 + 8), i)).join('')}</div>`}
+    </div>
+  </section>`
 }
 function tasks(p: Progress) {
   return missions(p)
@@ -273,20 +302,31 @@ function settings(p: Progress) {
     ${btn('reset', '저장 기록 초기화', 'danger wide')}</section>`
   )
 }
-export function page(p: Progress, name: Exclude<Page, 'game' | 'home' | 'weekly'>, tab: Tab) {
+export function page(
+  p: Progress,
+  name: Exclude<Page, 'game' | 'home' | 'weekly'>,
+  tab: Tab,
+  reviewing: boolean,
+  fromMap: boolean,
+) {
+  if (name === 'levels') return stageMap(p, reviewing)
   if (name === 'harbor' || name === 'island') {
     const trip = name === 'island' ? island : harbor
-    return `<section class="page port ${name}"><header>${round('home', 'back', '홈으로')}<h2>${trip.title}</h2>${wallet(p)}</header>
+    return `<section class="page port ${name}"><header>${fromMap ? round('levels', 'back', '노선도로') : round('home', 'back', '홈으로')}<h2>${trip.title}</h2>${wallet(p)}</header>
     <div class="scroll">${tripMap(p, trip)}</div></section>`
   }
   const title = name === 'settings' ? '설정' : nav[name]
   return `<section class="page"><header>${round('home', 'back', '홈으로')}<h2>${title}</h2>${name === 'settings' ? btn('offline', '오프라인 플레이', 'offline-link') : wallet(p)}</header>
-    <div class="scroll">${name === 'levels' ? stageMap(p) : name === 'missions' ? tasks(p) : name === 'hub' ? hub(p) : name === 'shop' ? store(p, tab) : settings(p)}</div></section>`
+    <div class="scroll">${name === 'missions' ? tasks(p) : name === 'hub' ? hub(p) : name === 'shop' ? store(p, tab) : settings(p)}</div></section>`
 }
 export function modal(title: string, content: string, allowClose = true) {
   return `<div class="shade"><section class="modal" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
     <h2>${title}</h2>${content}${allowClose ? btn('close', '닫기', 'wide') : ''}</section></div>`
 }
+export function resultModal(title: string, recap: string, actions: string) {
+  return modal(title, `<div class="recap">${recap}</div><div class="result-actions">${actions}</div>`, false)
+}
+
 export function instructions(stop?: Stop) {
   const trip = stop && tripFor(stop)
   if (trip === island)

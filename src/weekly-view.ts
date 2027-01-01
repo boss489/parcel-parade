@@ -1,5 +1,5 @@
 import { badge, icon, symbols } from './art.ts'
-import { btn, modal, rewards, round } from './lobby.ts'
+import { btn, modal, resultModal, rewards, round } from './lobby.ts'
 import type { Progress } from './progress.ts'
 import { solve } from './puzzle.ts'
 import type { Board } from './run.ts'
@@ -28,7 +28,7 @@ function archive(p: Progress, week: string, current: string) {
   }).join('')
 }
 
-export function weeklyPage(p: Progress, week: string) {
+export function weeklyPage(p: Progress, week: string, fromMap: boolean) {
   const current = monday()
   const saved = weeklyBoard(p, week)
   const scores = saved?.dispatch?.scores ?? []
@@ -57,7 +57,7 @@ export function weeklyPage(p: Progress, week: string) {
       </div></li>`
   }).join('')
   return `<section class="page weekly"><header>
-    ${round(week === current ? 'home' : 'weekly', 'back', week === current ? '홈으로' : '이번 주로')}
+    ${week !== current ? round('weekly', 'back', '이번 주로') : fromMap ? round('levels', 'back', '노선도로') : round('home', 'back', '홈으로')}
     <h2>${week === current ? '주간 배송' : '지난 배송'}</h2>${round('help', 'help', '주간 배송 방법')}
     </header>
     <div class="scroll">
@@ -86,25 +86,27 @@ export function weeklyHelp() {
   </div>`)
 }
 
-export function weeklyCoach({ run, state, level }: Board, { leg }: Dispatch) {
+export function weeklyCoach({ run, state, level }: Board, { leg }: Dispatch, show: boolean) {
   const last = run.path.at(-1)
   const tail = solve(level, state, { last })
   if (!tail) return '한 수 되돌려 다른 줄을 골라 보세요.'
   const potential = score(leg, state.parks + tail.parks, [...run.path, ...tail.path])
   const due = level.lanes.findIndex((row, i) => row[state.cursor[i]]?.ticket === state.truck + 1)
+  const ticket = level.lanes.some((row) => row.some((q) => q.ticket))
   const tip = run.tip !== undefined ? `힌트 · ${run.tip + 1}번 줄을 누르세요.`
     : due >= 0 ? `${due + 1}번 줄에 이번 트럭 번호표가 있어요.`
-    : last === undefined ? '같은 줄에서 연달아 꺼내 보세요.'
+    : last === undefined && ticket ? '노란 표는 같은 번호 트럭에만 실어요.'
+    : last === undefined ? '같은 줄을 이어서 누르면 줄 변경은 0회예요.'
     : potential.points < 1000 ? `예상 대기 ${potential.parks}회 · 줄 변경 ${potential.changes}회`
     : `직전 선택 · ${last + 1}번 줄`
-  return `<b>이 구간 최대 ${potential.points}점</b><span>${tip}</span>`
+  return `<b>이 구간 최대 ${potential.points}점</b>${show ? `<span>${tip}</span>` : ''}`
 }
 
 export function weeklyLoss() {
-  return modal('배송이 막혔어요', `<p>이번 구간을 다시 풀어도 앞 구간의 점수는 그대로예요.</p>
-    ${btn('undo', icon('undo') + '무료로 한 수 되돌리기', 'primary wide')}
+  return resultModal('배송이 막혔어요', '<p>이번 구간을 다시 풀어도 앞 구간의 점수는 그대로예요.</p>',
+    `${btn('undo', icon('undo') + '무료로 한 수 되돌리기', 'primary wide')}
     ${btn('retry', '이번 구간 다시 도전', 'wide')}
-    ${btn('weekly', '코스 보기', 'plain wide')}`, false)
+    ${btn('weekly', '코스 보기', 'plain wide')}`)
 }
 
 export function weeklyResult({ scores, previous, first, medal }: Result) {
@@ -116,12 +118,12 @@ export function weeklyResult({ scores, previous, first, medal }: Result) {
     `<tr><th>${i + 1}</th><td>${s.parks}회${loss(s.parkLoss)}</td>
     <td>${s.changes}회${loss(s.changeLoss)}</td><td>${s.points}점</td></tr>`,
   ).join('')
-  return modal(done ? '주간 배송 완료!' : scores.length + '구간 완료!', `
+  return resultModal(done ? '주간 배송 완료!' : scores.length + '구간 완료!', `
     <div class="weekly-sum">${icon('cup')}${points} / ${scores.length * 1000}점</div>
     <table class="breakdown"><thead><tr><th>구간</th><th>대기</th><th>줄 변경</th><th>점수</th></tr></thead>
-    <tbody>${rows}</tbody></table>
+    <tbody>${rows}</tbody></table>`, `
     ${done ? `<div class="bounty">${record} ${first ? rewards(firstPrize) : ''}</div>` : `<p>${rule}</p>`}
     ${medal ? `<div class="medal earned">${icon('medal')}힌트 없이 3,000점 · 만점 배지 획득</div>` : ''}
     ${done ? btn('again', '세 판 다시 도전', 'primary wide') : btn('continueLeg', icon('play') + (scores.length + 1) + '구간 출발', 'primary wide')}
-    <div class="pair">${btn('weekly', '코스 보기')}${btn('home', '홈으로')}</div>`, false)
+    <div class="pair">${btn('weekly', '코스 보기')}${btn('home', '홈으로')}</div>`)
 }

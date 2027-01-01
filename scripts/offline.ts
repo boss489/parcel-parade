@@ -102,7 +102,11 @@ async function boot() {
 let ctx = await boot()
 let page: Page = ctx.pages()[0]
 const action = (name: string) => page.locator(`[data-act="${name}"]:visible`).last()
-const tap = (name: string) => action(name).tap()
+let taps = 0
+const tap = async (name: string) => {
+  await action(name).tap()
+  taps++
+}
 const screen = (name: string) => page.screenshot({ path: join(dir, name + '.png') })
 const copies = async () => {
   const raw = await page.evaluate(() =>
@@ -181,6 +185,13 @@ async function allStops() {
     if (level.id % 8 === 0) console.log('✓ Offline campaign', level.id, moves, 'lane taps')
     await tap(level.id === levels.length ? 'home' : 'next')
   }
+  // The first island has already been finished after the offline relaunch.
+  const nextIsland = island.stops[1]
+  assert.ok((await action('start').innerText()).includes(nextIsland.title))
+  await tap('start')
+  assert.equal(await page.locator('.game h2').innerText(), nextIsland.title)
+  await tap('island')
+  await tap('home')
   for (const trip of trips) {
     await tap(trip.id)
     for (const stop of trip.stops) {
@@ -199,6 +210,15 @@ async function allStops() {
   assert.deepEqual(p.stars, Array(48).fill(3))
   assert.equal(Object.keys(p.stops).length, 8)
   assert.deepEqual(p.receipts, [])
+  await tap('levels')
+  assert.match(await page.locator('.mileage').innerText(), /56 \/ 56곳/)
+  assert.match(await page.locator('.mileage').innerText(), /168 \/ 168/)
+  assert.equal(await action('review').count(), 0)
+  await screen('offline-atlas-complete')
+  await tap('recommend')
+  await page.locator('.itinerary').waitFor()
+  await tap('levels')
+  await tap('home')
   console.log('✓ Offline 56/56 fixed puzzles, 168 stars,', moves, 'lane taps, no purchases or ads')
 }
 
@@ -243,7 +263,9 @@ async function rollback(legacy: Map<string, Buffer>) {
   assert.deepEqual(saved.weekly[week].best, [1000, 1000, 1000])
   assert.equal(weeklyBoard(saved, week)!.run.tip, moves[1][1])
   await replace(legacy)
-  assert.equal(await action('weekly').count(), 0)
+  await tap('levels')
+  assert.equal(await action('recommend').count(), 0)
+  await tap('home')
   await tap('settings')
   await tap('motion')
   await tap('home')
@@ -348,7 +370,7 @@ try {
   await screen('offline-home')
   await resumeWithAudio()
   await page.setViewportSize({ width: 844, height: 390 })
-  await page.locator('#rotate').waitFor()
+  await action('lane:0').waitFor()
   await screen('landscape')
   await page.setViewportSize(phone)
   await tap('hint')
@@ -416,6 +438,7 @@ try {
   await islandTab.goto(url)
   await islandTab.locator('[data-act="island"]').tap()
   await islandTab.locator(`[data-act="stop:${shell.key}"]`).tap()
+  taps += 2
   assert.deepEqual(checkpoint(await progress(), shell)!.run, saved)
   await islandTab.keyboard.press(String(saved.tip! + 1))
   await page.bringToFront()
@@ -473,6 +496,7 @@ try {
     await rollback(previous)
   }
   assert.deepEqual(errors, [])
+  console.log('✓', taps, 'touch actions')
   console.log('✓ Removal, reinstall, other cache and save preserved. No console, page or HTTP errors.')
 } finally {
   if (errors.length) console.error(errors)

@@ -1,8 +1,10 @@
+import { atlas, personalBest, turningPoint, type Lesson } from './atlas.ts'
 import { beginWeekly, finishLeg, monday, weeklyBoard } from './weekly.ts'
 import { weeklyHelp, weeklyPage, weeklyResult } from './weekly-view.ts'
 import { beginStop, checkpoint, finishStop, tripFor, trips } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
+import './landscape.css'
 import { parcel, truck } from './art.ts'
 import { blocked, move, solve, won } from './puzzle.ts'
 import { load, save, reset, saveIssue } from './save.ts'
@@ -34,6 +36,12 @@ const initial = load()
 let p = initial.progress
 let route: Page = 'home'
 let tab: Tab = 'tools'
+let reviewing = false
+let mapSource = ''
+let guideHidden = false
+// Just the last comparison in this tab. Replays never change the v1 save format.
+let lesson: Lesson | undefined
+let opener = ''
 let board: Board | null = null
 let dialog = ''
 let status = initial.status
@@ -79,9 +87,9 @@ function render(keep = false) {
   document.body.classList.toggle('still', !motion())
   document.body.dataset.skin = String(p.skin.workshop)
   const html = route === 'home' ? lobby(p)
-    : route === 'game' ? floor(board!, p)
-    : route === 'weekly' ? weeklyPage(p, selectedWeek ?? monday())
-    : page(p, route, tab)
+    : route === 'game' ? floor(board!, p, { guideHidden, reviewing, lesson })
+    : route === 'weekly' ? weeklyPage(p, selectedWeek ?? monday(), !!mapSource)
+    : page(p, route, tab, reviewing, !!mapSource)
   const error = warning()
   const banner = error ? btn('storage', '저장 중단 · 자세히 보기', 'warning', error) : ''
   app.innerHTML = `<div class="screen" ${dialog ? 'inert' : ''}>${banner}${html}</div>${dialog}`
@@ -90,10 +98,17 @@ function render(keep = false) {
   const area = $('.scroll')
   if (area && scroll) area.scrollTop = scroll
   if (dialog) $('.modal')?.focus({ preventScroll: true })
-  else if (focus && keep) act(focus)?.focus({ preventScroll: true })
-  if (!keep && route === 'levels') $('.map .primary')?.scrollIntoView({ block: 'center' })
+  else if (keep) {
+    const target = act(opener || focus || '')
+    opener = ''
+    if (target?.matches(':disabled') && board)
+      ($('.lane.lit') ?? $('.lane:enabled'))?.focus({ preventScroll: true })
+    else target?.focus({ preventScroll: true })
+  }
 }
 function open(text: string) {
+  if (text && !dialog && document.activeElement instanceof HTMLElement)
+    opener = document.activeElement.dataset.act ?? ''
   toast.textContent = ''
   dialog = text
   render(true)
@@ -102,11 +117,25 @@ function go(to: Page, week?: string) {
   if (to === 'weekly') selectedWeek = week === monday() ? undefined : week
   const previous = board?.dispatch ? 'weekly' : board?.stop ? tripFor(board.stop).id : route
   route = to
+  opener = ''
+  if (to === 'levels' && mapSource.startsWith('level:') && typeof board?.run.key === 'number')
+    mapSource = 'level:' + board.run.key
+  if (to === 'levels' && reviewing && !atlas(p).review.length) reviewing = false
+  if (to === 'home') {
+    mapSource = ''
+    reviewing = false
+  }
   dialog = ''
   board = null
   if (to === 'shop') tab = 'tools'
   toast.textContent = ''
   render()
+  if (to === 'levels') {
+    const anchor = act(mapSource) ?? act('recommend') ?? act('review')
+    if (mapSource) anchor?.scrollIntoView({ block: 'nearest' })
+    anchor?.focus({ preventScroll: true })
+    mapSource = ''
+  }
   if (to === 'home') act(previous === 'game' ? 'start' : previous)?.focus({ preventScroll: true })
 }
 function currentBoard() {
@@ -254,8 +283,10 @@ function tap(i: number) {
       }
       dialog = weeklyResult(result)
     } else {
+      const previous = personalBest(p, board)
       const reward = board.stop ? finishStop(p, tripFor(board.stop), board) : finish(p, run.key, rating(l, next))
-      dialog = win(board, reward)
+      lesson = turningPoint(board)
+      dialog = win(board, reward, previous, reviewing, lesson)
     }
   } else if (!solve(l, next)) dialog = loss(board, p)
   commit()
@@ -392,10 +423,18 @@ function receipt(r: Receipt) {
 function handle(key: string) {
   if (busy) return
   const [id, arg] = key.split(':')
+  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'weekly'].includes(id))
+    mapSource = key
   switch (id) {
-    case 'home':
     case 'harbor':
     case 'island':
+      if (reviewing) {
+        mapSource = id
+        reviewing = false
+      }
+      go(id)
+      return
+    case 'home':
     case 'levels':
     case 'missions':
     case 'shop':
@@ -424,9 +463,27 @@ function handle(key: string) {
     case 'again':
       visitWeek('series', arg)
       return
-    case 'start':
-      begin(resolve(p.active, unlocked(p))?.run.key ?? unlocked(p))
+    case 'review':
+      reviewing = !reviewing
+      render()
+      act('review')?.focus()
       return
+    case 'guide':
+      guideHidden = !guideHidden
+      render(true)
+      return
+    case 'start':
+    case 'recommend': {
+      const { active, next } = atlas(p)
+      if (id === 'start' && active) begin(active.key)
+      else if (!next) go('weekly')
+      else {
+        const [kind, target] = next.action.split(':')
+        if (kind === 'level') begin(Number(target))
+        else visitStop(target)
+      }
+      return
+    }
     case 'daily':
       begin(today())
       return
@@ -566,6 +623,8 @@ function handle(key: string) {
       }
       p = load().progress
       status = 'new'
+      guideHidden = false
+      lesson = undefined
       lastReceipt = undefined
       go('home')
       say('기록을 초기화했어요.')
@@ -598,6 +657,7 @@ function handle(key: string) {
       }
       if (board && !won(board.level, board.state)) refreshBoard()
       else open('')
+      if (route === 'levels') mapSource = ''
       return
   }
   commit()
@@ -611,6 +671,7 @@ function actionFor(event: Event) {
   const key = button.dataset.act!
   if (
     key === 'start' ||
+    key === 'recommend' ||
     key === 'daily' ||
     key.startsWith('dispatch:') ||
     key.startsWith('level:') ||
@@ -637,6 +698,8 @@ function back() {
   else if (dialog && !board) open('')
   else if (board?.dispatch) go('weekly', board.dispatch.week)
   else if (route === 'weekly' && selectedWeek && selectedWeek !== monday()) go('weekly')
+  else if (mapSource && route !== 'levels' && (!board?.stop || mapSource.startsWith('stop:'))) go('levels')
+  else if (route === 'levels' && reviewing && act('review')) handle('review')
   else if (route !== 'home') go(board?.stop ? tripFor(board.stop).id : 'home')
 }
 function syncBackButton() {
@@ -653,8 +716,26 @@ function syncBackButton() {
 }
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !watcher) back()
-  if (!board || dialog || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
-  if (/^[1-4]$/.test(event.key)) act('lane:' + (Number(event.key) - 1))?.click()
+  if (dialog || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const focused = document.activeElement
+  const arrows: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }
+  if (focused instanceof HTMLButtonElement && Object.hasOwn(arrows, event.key)) {
+    const delta = arrows[event.key]
+    const action = focused.dataset.act ?? ''
+    if (action.startsWith('level:') && !reviewing) {
+      event.preventDefault()
+      act('level:' + (Number(action.slice(6)) + delta))?.focus()
+    } else if (action.startsWith('lane:') && Math.abs(delta) === 1) {
+      event.preventDefault()
+      const lanes = [...app.querySelectorAll<HTMLButtonElement>('.lane:enabled')]
+      lanes[(lanes.indexOf(focused) + delta + lanes.length) % lanes.length]?.focus()
+    }
+  }
+  if (board && !event.repeat && /^[1-4]$/.test(event.key)) {
+    const lane = act('lane:' + (Number(event.key) - 1))
+    lane?.focus({ preventScroll: true })
+    lane?.click()
+  }
 })
 let midnight: number
 function refreshDate() {
@@ -666,7 +747,7 @@ function refreshDate() {
   const day = today(now)
   if (day === lastDay) return
   lastDay = day
-  if (route === 'home' || route === 'weekly') render(true)
+  if (route === 'home' || route === 'weekly' || route === 'levels') render(true)
 }
 function resume() {
   sound.sync()
@@ -689,6 +770,7 @@ window.addEventListener('storage', (event) => {
   if (status === 'unavailable' || saveIssue(p) || busy) return
   const other = load()
   if (other.status === 'ok' || other.status === 'new') {
+    lesson = undefined
     p = other.progress
     status = other.status
     // A different trip or daily checkpoint can change without closing this board.
@@ -706,7 +788,13 @@ window.addEventListener('storage', (event) => {
     say('다른 탭에서 변경한 기록을 불러왔어요.')
   }
 })
-reduced.addEventListener('change', () => document.body.classList.toggle('still', !motion()))
+reduced.addEventListener('change', () => {
+  document.body.classList.toggle('still', !motion())
+  if (!motion()) {
+    document.querySelectorAll('.fly, .fleck, .transfer').forEach((el) => el.remove())
+    for (const animation of app.getAnimations({ subtree: true })) animation.cancel()
+  }
+})
 if (status === 'recovered') {
   commit()
   say('예비 사본에서 진행 기록을 복구했어요.')

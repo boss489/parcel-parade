@@ -80,6 +80,9 @@ export async function playWeekly({ page, url, tap, screen, resize, read }: Actio
   assert.match(await text('.breakdown'), /890점/)
   assert.match(await text('.breakdown'), /−100점/)
   await screen('weekly-first', ['continueLeg', 'weekly', 'home'])
+  await resize('landscape')
+  await screen('weekly-first-landscape', ['continueLeg', 'weekly', 'home'])
+  await resize('small')
   await page.waitForFunction((offset) => window.audioProbe.clips.some((c) =>
     c.offset === offset && c.rate === Math.fround(1.24)), cuts.score[0])
   await tap('continueLeg')
@@ -115,6 +118,7 @@ export async function playWeekly({ page, url, tap, screen, resize, read }: Actio
   await play(casual[2].slice(0, 4))
   const pending = await read()
   await resize('landscape')
+  await screen('weekly-landscape', [...controls, 'lane:3'])
   await resize('phone')
   await page.clock.setFixedTime(new Date('2027-01-04T00:01:00+09:00'))
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')))
