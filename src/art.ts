@@ -76,6 +76,8 @@ const icons: Record<string, string> = {
   shop: '<path d="M4 12H28V29H4Z" fill="#ffde94"/><path d="M20 29V19H12V29" fill="#9bdfff"/><path d="M2 11 6 3H26L30 11Q30 19 23 14Q19 19 16 14Q12 19 9 14Q2 19 2 11Z" fill="#ff7052"/><path d="M11 5 9 11M21 5 23 11" stroke="#fff7d9" stroke-width="4"/>',
   missions:
     '<rect x="5" y="5" width="22" height="25" rx="3" fill="#ffb74a"/><rect x="8" y="9" width="16" height="17" rx="1" fill="#fff" stroke="none"/><rect x="11" y="2" width="10" height="7" rx="2" fill="#75c6ee"/><path d="M11 17 15 21 22 14" stroke="#187659" stroke-width="3"/>',
+  medal: '<path d="M9 16 5 30 12 27 15 31 19 17M23 16 27 30 20 27 17 31 13 17" fill="#ff7159"/><circle cx="16" cy="13" r="11" fill="#ffcb39"/><path d="M16 5 19 10 24 11 20 15 21 20 16 17 11 20 12 15 8 11 13 10Z" stroke="#cc6b1a" stroke-width="1.6" fill="#fff7d2"/>',
+  cup: '<path d="M8 7H2Q2 18 12 17M24 7H30Q30 18 20 17" fill="#ffdb58"/><path d="M14 18H18V25H14Z" fill="#ffa320"/><path d="M7 4H25Q25 21 16 21T7 4Z" fill="#ffcf38"/><path d="M16 7 18 10 22 11 19 14 20 17 16 15 12 17 13 14 10 11 14 10Z" fill="#fff7c1" stroke="#d97b19" stroke-width="1.4"/><path d="M9 24H23L25 29H7Z" fill="#ff835c"/>',
   day: '<rect x="3" y="5" width="26" height="24" rx="4" fill="#fff"/><path d="M3 12V9Q3 5 7 5H25Q29 5 29 9V12Z" fill="#ff7551"/><path d="M10 2V7M22 2V7"/><path fill="#ffc545" stroke-width="1.6" d="M16 14 18 18 23 19 19 22 20 26 16 24 12 26 13 22 9 19 14 18Z"/>',
   close: '<path d="M8 8 24 24M8 24 24 8" stroke-width="4"/>',
   star: `<path d="${symbolsPath[3]}" fill="#ffd044"/>`,

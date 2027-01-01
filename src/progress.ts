@@ -5,6 +5,8 @@ export type Tool = (typeof tools)[number]
 export type Theme = (typeof themes)[number]
 export type Reward = Partial<Record<Tool | 'coins' | 'gems', number>>
 
+type WeeklyRecord = { best?: number[]; solo?: true; attempt?: unknown }
+
 export interface Progress {
   version: 1
   coins: number
@@ -12,6 +14,7 @@ export interface Progress {
   tools: Record<Tool, number>
   stars: number[]
   daily: Record<string, number>
+  weekly?: Record<string, WeeklyRecord>
   hub: number
   skin: Record<Theme, number>
   owned: Record<Theme, number[]>
@@ -55,6 +58,10 @@ export function isDay(key: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false
   const date = new Date(key + 'T00:00:00Z')
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(key)
+}
+
+export function isMonday(key: string) {
+  return isDay(key) && new Date(key + 'T00:00:00Z').getUTCDay() === 1
 }
 
 // Campaign IDs start at 1. A daily run keeps its original date across midnight.
@@ -247,6 +254,21 @@ function idList(ids: string[]) {
   return Array.isArray(ids) && ids.every(validId) && new Set(ids).size === ids.length
 }
 
+// The presence of a best score is the weekly payout receipt. As with
+// trip runs, validate the optional in-progress log separately on resume.
+function validWeekly(weeks: Progress['weekly']) {
+  if (weeks === undefined) return true
+  if (!weeks || typeof weeks !== 'object' || Array.isArray(weeks)) return false
+  return Object.entries(weeks).every(([week, record]) => {
+    if (!isMonday(week) || !record || typeof record !== 'object' || Array.isArray(record)) return false
+    const { best, solo } = record
+    if (best === undefined) return solo === undefined
+    if (!Array.isArray(best) || best.length !== 3) return false
+    if (!best.every((n) => amount(n) && n > 0 && n <= 1000 && n % 5 === 0)) return false
+    return solo === undefined || (solo === true && best.every((n) => n === 1000))
+  })
+}
+
 // Validate the persisted economy independently of the engine's active run format.
 export function isProgress(data: unknown): data is Progress {
   const p = data as Progress
@@ -284,6 +306,7 @@ export function isProgress(data: unknown): data is Progress {
         Object.entries(p.stops).every(
           ([id, stop]) => validId(id) && amount(stop?.best) && stop.best <= 3,
         ))) &&
+    validWeekly(p.weekly) &&
     'active' in p
   )
 }

@@ -8,6 +8,7 @@ import type { Page } from 'playwright'
 import { levels, daily } from '../src/levels.ts'
 import { solve, start, type Level } from '../src/puzzle.ts'
 import { trips, island, checkpoint } from '../src/trips.ts'
+import { series, weeklyBoard } from '../src/weekly.ts'
 import { observeAudio } from './audio.ts'
 
 // A real old bundle and a new bundle on the same origin. No route mocks,
@@ -49,7 +50,8 @@ function release(root: string) {
 }
 const a = release(first)
 const b = release('dist')
-let served = process.env.PARCEL_PREVIOUS_DIST ? release(process.env.PARCEL_PREVIOUS_DIST) : a
+const previous = process.env.PARCEL_PREVIOUS_DIST ? release(process.env.PARCEL_PREVIOUS_DIST) : undefined
+let served = previous ?? a
 let mixed = false
 const server = createServer((req, res) => {
   const path = new URL(req.url!, 'http://localhost').pathname
@@ -198,6 +200,66 @@ async function allStops() {
   assert.equal(Object.keys(p.stops).length, 8)
   assert.deepEqual(p.receipts, [])
   console.log('✓ Offline 56/56 fixed puzzles, 168 stars,', moves, 'lane taps, no purchases or ads')
+}
+
+// Exercise real PWA replacements in both directions. The old client must
+// preserve the unfamiliar weekly record even when it writes a new revision.
+async function rollback(legacy: Map<string, Buffer>) {
+  async function replace(files: Map<string, Buffer>) {
+    const before = await copies()
+    await panel()
+    await status('인터넷 없이도')
+    served = files
+    await tap('download')
+    await status('새 버전')
+    await tap('download')
+    await action('start').waitFor()
+    await verifyCache(files)
+    assert.equal(await copies(), before)
+  }
+  const week = '2026-12-28'
+  const enter = async () => {
+    await tap('weekly')
+    await tap('dispatch:' + week)
+  }
+  await page.clock.setFixedTime(new Date('2027-01-02T09:00:00+09:00'))
+  await page.reload()
+  const initial = await progress()
+  await enter()
+  const moves = series(week).map(({ level }) => solve(level, start(level), {})!.path)
+  for (const [i, route] of moves.entries()) {
+    await play(route)
+    if (i < 2) await tap('continueLeg')
+  }
+  assert.equal((await progress()).coins, initial.coins + 45)
+  await tap('again')
+  await play(moves[0])
+  await tap('continueLeg')
+  await play(moves[1].slice(0, 1))
+  await tap('hint')
+  await tap('weekly')
+  await tap('home')
+  const saved = await progress()
+  assert.deepEqual(saved.weekly[week].best, [1000, 1000, 1000])
+  assert.equal(weeklyBoard(saved, week)!.run.tip, moves[1][1])
+  await replace(legacy)
+  assert.equal(await action('weekly').count(), 0)
+  await tap('settings')
+  await tap('motion')
+  await tap('home')
+  const changed = await progress()
+  assert.deepEqual(changed, { ...saved, settings: { ...saved.settings, motion: !saved.settings.motion } })
+  await screen('rollback')
+  await replace(b)
+  await enter()
+  assert.equal(await page.locator('.lane.lit').count(), 1)
+  await screen('upgraded-hint')
+  await play(moves[1].slice(1))
+  await tap('continueLeg')
+  await play(moves[2])
+  const result = await progress()
+  assert.deepEqual(result, { ...changed, weekly: { [week]: { best: [1000, 1000, 1000], solo: true } } })
+  console.log('✓ PWA rollback, old release wrote settings with weekly best and hint intact, upgrade and free retry')
 }
 
 const shell = island.stops[0]
@@ -404,6 +466,12 @@ try {
   await status('인터넷 없이도')
   await verifyCache(b)
   assert.equal(await copies(), final)
+  if (process.argv.includes('--rollback')) {
+    assert.ok(previous && previous.has('sw.js'), 'Set PARCEL_PREVIOUS_DIST to the previous offline release')
+    await tap('close')
+    await tap('home')
+    await rollback(previous)
+  }
   assert.deepEqual(errors, [])
   console.log('✓ Removal, reinstall, other cache and save preserved. No console, page or HTTP errors.')
 } finally {

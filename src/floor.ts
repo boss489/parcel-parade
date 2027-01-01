@@ -1,8 +1,9 @@
+import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
 import { island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
 import { btn, modal, rewards, round, speaker } from './lobby.ts'
-import { blocked, solve, type Level, type State } from './puzzle.ts'
+import { blocked, laneChanges, solve, type Level, type State } from './puzzle.ts'
 import { label, rating, type Board } from './run.ts'
 import type { Progress, Reward } from './progress.ts'
 
@@ -66,9 +67,9 @@ function lane(l: Level, s: State, i: number) {
   }
 }
 export function floor(board: Board, p: Progress) {
-  const { run, level: l, state: s, stop } = board
+  const { run, level: l, state: s, stop, dispatch } = board
   const trip = stop && tripFor(stop)
-  const numbered = trip === island
+  const numbered = dispatch ? l.lanes.some((row) => row.some((q) => q.ticket)) : trip === island
   const done = s.truck === l.order.length
   const current = done ? s.truck - 1 : s.truck
   const count = done ? 3 : s.loaded
@@ -84,8 +85,15 @@ export function floor(board: Board, p: Progress) {
   const upcoming = order.map((k, i) => numbered ? `<span>${badge(k)}${current + i + 2}</span>` : badge(k))
   const names = order.map((k, i) => (numbered ? current + i + 2 + '번 ' : '') + symbols[k])
   const scene = !stop ? '' : numbered ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
-  return `<section class="game ${trip ? 'port ' + trip.id + ' ' + stop?.key : ''} ${done ? 'complete' : ''}">
-    <header>${trip ? round(trip.id, 'back', trip.place + ' 지도로') : round('home', 'back', '홈으로')}${speaker()}<h2>${stop?.title ?? label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
+  const back = dispatch ? round('weekly', 'back', '코스 보기')
+    : trip ? round(trip.id, 'back', trip.place + ' 지도로') : round('home', 'back', '홈으로')
+  const title = dispatch ? `주간 ${dispatch.scores.length + 1} / 3` : stop?.title ?? label(run.key)
+  const theme = dispatch ? 'weekly' + (numbered ? ' numbered' : '') : trip ? 'port ' + trip.id + ' ' + stop?.key : ''
+  const goals = dispatch
+    ? `<b>대기 ${s.parks}/${l.par}</b><b>줄 변경 ${laneChanges(run.path)}/${dispatch.leg.target}</b>`
+    : `${stars(rating(l, s))}<b>목표 ${l.par}회</b>`
+  return `<section class="game ${theme} ${done ? 'complete' : ''}">
+    <header>${back}${speaker()}<h2>${title}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
       <div class="road">${truck(target, p.skin.truck, count)}<b>${truckLabel}</b></div>
       <div class="cargo">
@@ -94,31 +102,32 @@ export function floor(board: Board, p: Progress) {
           ${order.length ? '다음 ' + upcoming.join('') : last}</div>
       </div>
     </div>
-    <div class="parking"><b>대기 칸<small>누적 ${s.parks}회</small></b><span class="slots">
+    <div class="parking"><b>대기 칸<small>${dispatch ? `${s.parked.length} / ${cap}` : `누적 ${s.parks}회`}</small></b><span class="slots">
       ${Array.from({ length: cap }, (_, i) => `<span class="bay ${i >= l.capacity ? 'extra' : ''}" role="img" aria-label="${i + 1}번 대기 칸 ${i < s.parked.length ? symbols[s.parked[i]] : '비었음'}">${i < s.parked.length ? parcel(s.parked[i], p.skin.box) : 'P'}</span>`).join('')}</span>
-      <div class="par">${stars(rating(l, s))}<b>목표 ${l.par}회</b></div>
+      <div class="par">${goals}</div>
     </div>
     <div class="belts" role="group" aria-label="컨베이어 · 숫자 키 1부터 ${l.lanes.length}까지로 선택" style="--rows:${rows}">${l.lanes
       .map((_, i) => {
         const { list, aria, caption, style } = lane(l, s, i)
+        const last = dispatch && i === run.path.at(-1)
         return btn(
           `lane:${i}`,
           `<span class="cap">${run.tip === i ? icon('hint') + '여기' : caption}</span>
         <span class="belt">${list.map((q) => parcel(q.kind, p.skin.box, q.fragile, q.ticket)).join('')}</span>
-        <span class="axle">${i + 1}</span>`,
-          `lane ${style} ${run.tip === i ? 'lit' : ''}`,
-          aria,
+        <span class="axle">${last ? '직전 ' : ''}${i + 1}</span>`,
+          `lane ${style} ${run.tip === i ? 'lit' : ''}${last ? ' last' : ''}`,
+          (last ? '직전 선택. ' : '') + aria,
           !list.length,
         )
       })
       .join('')}</div>
-    <div class="coach" role="status">${scene}${done ? '마지막 트럭이 출발했어요!' : tip(board)}</div>
+    <div class="coach" role="status">${scene}${done ? '마지막 트럭이 출발했어요!' : dispatch ? weeklyCoach(board, dispatch) : tip(board)}</div>
     <footer>${
-      trip
+      trip || dispatch
         ? `
       ${btn('undo', icon('undo') + '되돌리기', 'tool', '무료로 한 수 되돌리기', !restored)}
       ${btn('hint', icon('hint') + '무료 힌트', 'tool', '', run.tip !== undefined)}
-      ${btn(trip.id, icon('levels') + trip.place + ' 지도', 'tool')}`
+      ${trip ? btn(trip.id, icon('levels') + trip.place + ' 지도', 'tool') : btn('weekly', icon('cup') + '코스 보기', 'tool')}`
         : (['undo', 'hint', 'slot'] as const)
             .map((k) =>
               btn(
@@ -134,7 +143,8 @@ export function floor(board: Board, p: Progress) {
   </section>`
 }
 
-export function loss({ level: l, state: s, stop }: Board, p: Progress) {
+export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress) {
+  if (dispatch) return weeklyLoss()
   if (stop) {
     const trip = tripFor(stop)
     const missed = l.lanes

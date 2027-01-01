@@ -20,6 +20,8 @@ import {
   type Progress,
   type Reward,
 } from '../src/progress.ts'
+import { beginWeekly, finishLeg, monday, weeklyBoard } from '../src/weekly.ts'
+import { solve, start } from '../src/puzzle.ts'
 import { load, reset, save, saveIssue } from '../src/save.ts'
 
 class MemoryStorage implements Storage {
@@ -355,4 +357,36 @@ test('3,000 seeded economy mutations including partial writes and readback', asy
     p = data.progress
   }
   assert.equal(recoveries, 659)
+})
+
+test('weekly payout and best survive a torn double write and a stale competing finish', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2027, 0, 1) })
+  const week = monday()
+  const db = new MemoryStorage()
+  const p = fresh()
+  for (let i = 0; i < 3; i++) {
+    const board = beginWeekly(p, week)!
+    const path = solve(board.level, start(board.level), {})!.path
+    board.run.path = i === 2 ? path.slice(0, -1) : path
+    if (i < 2) assert.ok(finishLeg(p, board))
+  }
+  assert.ok(save(p, db))
+  const other = load(db).progress
+  for (const tab of [p, other]) {
+    const board = weeklyBoard(tab, week)!
+    board.run.path.push(solve(board.level, board.state)!.path[0])
+    assert.ok(finishLeg(tab, board)?.first)
+  }
+  db.remainingWrites = 1
+  assert.equal(save(p, db), false)
+  db.remainingWrites = Infinity
+  assert.equal(save(other, db), false)
+  assert.equal(saveIssue(other), 'conflict')
+  const recovered = load(db)
+  assert.equal(recovered.status, 'recovered')
+  assert.equal(recovered.progress.coins, 125)
+  assert.deepEqual(recovered.progress.weekly![week], { best: [1000, 1000, 1000], solo: true })
+  assert.ok(save(recovered.progress, db))
+  assert.equal(load(db).status, 'ok')
+  assert.deepEqual(load(db).progress, p)
 })

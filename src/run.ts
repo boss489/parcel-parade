@@ -1,9 +1,10 @@
+import type { Dispatch } from './weekly.ts'
 import type { Stop } from './trips.ts'
 import { isDay } from './progress.ts'
 import { daily, levels } from './levels.ts'
 import { replay, solve, won, type Level, type State } from './puzzle.ts'
 export type Run = { key: number | string; path: number[]; extra: number; tip?: number }
-export type Board = { run: Run; level: Level; state: State; stop?: Stop }
+export type Board = { run: Run; level: Level; state: State; stop?: Stop; dispatch?: Dispatch }
 export const label = (key: Run['key']) =>
   typeof key === 'number'
     ? `스테이지 ${key}`
@@ -29,7 +30,9 @@ export function resolve(value: unknown, max: number): Board | null {
   return restore(value, typeof key === 'number' ? levels[key - 1] : daily(key), key)
 }
 
-export function restore(value: unknown, level: Level, expected: Run['key']): Board | null {
+export function restore(
+  value: unknown, level: Level, expected: Run['key'], goal: 'stars' | 'weekly' = 'stars',
+): Board | null {
   if (!value || typeof value !== 'object') return null
   const run = value as Run
   const { key, path, extra, tip } = run
@@ -44,7 +47,8 @@ export function restore(value: unknown, level: Level, expected: Run['key']): Boa
     return null
   const state = replay(level, path, extra)
   if (!state || won(level, state)) return null
-  if (tip !== undefined && tip !== solve(level, state)?.path[0]) delete run.tip
+  const travel = goal === 'weekly' ? { last: path.at(-1) } : undefined
+  if (tip !== undefined && tip !== solve(level, state, travel)?.path[0]) delete run.tip
   return { run, level, state }
 }
 export function rating(level: Level, state: State) {

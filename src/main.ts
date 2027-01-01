@@ -1,3 +1,5 @@
+import { beginWeekly, finishLeg, monday, weeklyBoard } from './weekly.ts'
+import { weeklyHelp, weeklyPage, weeklyResult } from './weekly-view.ts'
 import { beginStop, checkpoint, finishStop, tripFor, trips } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
@@ -40,6 +42,7 @@ let sku = ''
 let lastReceipt: Receipt | undefined
 let busy = false
 let lastDay = today()
+let selectedWeek: string | undefined
 let toastId: number
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const motion = () => p.settings.motion && !reduced.matches
@@ -75,7 +78,10 @@ function render(keep = false) {
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.act : ''
   document.body.classList.toggle('still', !motion())
   document.body.dataset.skin = String(p.skin.workshop)
-  const html = route === 'home' ? lobby(p) : route === 'game' ? floor(board!, p) : page(p, route, tab)
+  const html = route === 'home' ? lobby(p)
+    : route === 'game' ? floor(board!, p)
+    : route === 'weekly' ? weeklyPage(p, selectedWeek ?? monday())
+    : page(p, route, tab)
   const error = warning()
   const banner = error ? btn('storage', '저장 중단 · 자세히 보기', 'warning', error) : ''
   app.innerHTML = `<div class="screen" ${dialog ? 'inert' : ''}>${banner}${html}</div>${dialog}`
@@ -92,8 +98,9 @@ function open(text: string) {
   dialog = text
   render(true)
 }
-function go(to: Page) {
-  const previous = board?.stop ? tripFor(board.stop).id : route
+function go(to: Page, week?: string) {
+  if (to === 'weekly') selectedWeek = week === monday() ? undefined : week
+  const previous = board?.dispatch ? 'weekly' : board?.stop ? tripFor(board.stop).id : route
   route = to
   dialog = ''
   board = null
@@ -102,8 +109,27 @@ function go(to: Page) {
   render()
   if (to === 'home') act(previous === 'game' ? 'start' : previous)?.focus({ preventScroll: true })
 }
+function currentBoard() {
+  if (board?.dispatch) return weeklyBoard(p, board.dispatch.week)
+  return board?.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p))
+}
 function refreshBoard() {
-  showBoard(board?.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p)))
+  showBoard(currentBoard())
+}
+function visitWeek(
+  restart: 'leg' | 'series' | 'resume' = 'resume',
+  week = board?.dispatch?.week ?? selectedWeek ?? monday(),
+) {
+  const saved = p.weekly?.[week]?.attempt
+  const next = beginWeekly(p, week, restart)
+  if (!next) {
+    go('weekly')
+    say('이번 주 코스가 바뀌었어요.')
+    return
+  }
+  toast.textContent = ''
+  if (saved !== p.weekly?.[week]?.attempt) commit()
+  showBoard(next)
 }
 function visitStop(key: string, restart = false) {
   const stop = trips.flatMap((t) => t.stops).find((s) => s.key === key)
@@ -219,9 +245,18 @@ function tap(i: number) {
   delete run.tip
   board.state = next
   if (end) {
-    const result = board
-    const reward = board.stop ? finishStop(p, tripFor(board.stop), board) : finish(p, run.key, rating(l, next))
-    dialog = win(result, reward)
+    if (board.dispatch) {
+      const result = finishLeg(p, board)
+      if (!result) {
+        go('weekly')
+        say('코스 기록을 확인할 수 없어요.')
+        return
+      }
+      dialog = weeklyResult(result)
+    } else {
+      const reward = board.stop ? finishStop(p, tripFor(board.stop), board) : finish(p, run.key, rating(l, next))
+      dialog = win(board, reward)
+    }
   } else if (!solve(l, next)) dialog = loss(board, p)
   commit()
   sound.play(parked ? 'paper' : 'box', i)
@@ -297,8 +332,9 @@ function tap(i: number) {
 function useTool(tool: 'undo' | 'hint' | 'slot') {
   if (!board) return
   const { run, level, state } = board
-  if (board.stop && tool === 'slot') return
-  if (!board.stop && !p.tools[tool]) {
+  const free = board.stop || board.dispatch
+  if (free && tool === 'slot') return
+  if (!free && !p.tools[tool]) {
     say('도구가 없어요. 미션과 배송으로 모을 수 있어요.')
     return
   }
@@ -307,15 +343,16 @@ function useTool(tool: 'undo' | 'hint' | 'slot') {
     run.path.pop()
     delete run.tip
   } else if (tool === 'hint') {
-    const best = solve(level, state)
+    const best = solve(level, state, board.dispatch ? { last: run.path.at(-1) } : undefined)
     if (!best || run.tip !== undefined) return
+    if (board.dispatch) board.dispatch.attempt.assisted = true
     run.tip = best.path[0]
   } else {
     if (run.extra || !solve(level, { ...state, extra: 1 })) return
     run.extra = 1
     delete run.tip
   }
-  if (!board.stop) consume(p, tool)
+  if (!free) consume(p, tool)
   commit()
   refreshBoard()
 }
@@ -366,6 +403,27 @@ function handle(key: string) {
     case 'settings':
       go(id)
       return
+    case 'weekly':
+      go('weekly', board?.dispatch?.week)
+      return
+    case 'archive':
+      if (Object.hasOwn(p.weekly ?? {}, arg)) go('weekly', arg)
+      return
+    case 'dispatch':
+      visitWeek('resume', arg)
+      return
+    case 'continueLeg':
+      visitWeek()
+      return
+    case 'resetSeries':
+      open(modal(
+        '첫 구간부터 다시 할까요?',
+        `<p>이번 도전의 점수는 사라져요. 이전에 세운 최고 기록은 그대로예요.</p>${btn('again:' + arg, '세 판 다시 시작', 'primary wide')}`,
+      ))
+      return
+    case 'again':
+      visitWeek('series', arg)
+      return
     case 'start':
       begin(resolve(p.active, unlocked(p))?.run.key ?? unlocked(p))
       return
@@ -386,22 +444,24 @@ function handle(key: string) {
       begin(board!.level.id + 1, true)
       return
     case 'retry':
-      if (board?.stop) visitStop(board.stop.key, true)
+      if (board?.dispatch) visitWeek('leg')
+      else if (board?.stop) visitStop(board.stop.key, true)
       else begin(board!.run.key, true)
       return
-    case 'restart':
-      open(
-        modal(
-          '처음부터 할까요?',
-          `<p>${board?.stop ? '이 판만 다시 시작해요. 모은 도장과 별은 그대로예요.' : '이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.'}</p>${btn('retry', '다시 시작', 'primary wide')}`,
-        ),
-      )
+    case 'restart': {
+      const message = board?.dispatch
+        ? '이번 구간만 다시 시작해요. 앞 구간 점수는 그대로예요.'
+        : board?.stop
+          ? '이 판만 다시 시작해요. 모은 도장과 별은 그대로예요.'
+          : '이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.'
+      open(modal('처음부터 할까요?', `<p>${message}</p>${btn('retry', '다시 시작', 'primary wide')}`))
       return
+    }
     case 'lane':
       tap(Number(arg))
       return
     case 'help':
-      open(instructions(board?.stop))
+      open(board?.dispatch || route === 'weekly' ? weeklyHelp() : instructions(board?.stop))
       return
     case 'undo':
     case 'hint':
@@ -552,6 +612,7 @@ function actionFor(event: Event) {
   if (
     key === 'start' ||
     key === 'daily' ||
+    key.startsWith('dispatch:') ||
     key.startsWith('level:') ||
     key.startsWith('pin:') ||
     key.startsWith('stop:') ||
@@ -574,6 +635,8 @@ function back() {
   if (busy) return
   if (act('close')) handle('close')
   else if (dialog && !board) open('')
+  else if (board?.dispatch) go('weekly', board.dispatch.week)
+  else if (route === 'weekly' && selectedWeek && selectedWeek !== monday()) go('weekly')
   else if (route !== 'home') go(board?.stop ? tripFor(board.stop).id : 'home')
 }
 function syncBackButton() {
@@ -593,12 +656,22 @@ document.addEventListener('keydown', (event) => {
   if (!board || dialog || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
   if (/^[1-4]$/.test(event.key)) act('lane:' + (Number(event.key) - 1))?.click()
 })
+let midnight: number
+function refreshDate() {
+  clearTimeout(midnight)
+  if (document.hidden) return
+  const now = new Date()
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  midnight = window.setTimeout(refreshDate, tomorrow.getTime() - now.getTime())
+  const day = today(now)
+  if (day === lastDay) return
+  lastDay = day
+  if (route === 'home' || route === 'weekly') render(true)
+}
 function resume() {
   sound.sync()
+  refreshDate()
   if (document.hidden) return
-  const day = today()
-  if (day !== lastDay && route === 'home') render()
-  lastDay = day
   if (status === 'unavailable') {
     commit()
     render(true)
@@ -621,8 +694,9 @@ window.addEventListener('storage', (event) => {
     // A different trip or daily checkpoint can change without closing this board.
     // Rebind to the newly loaded run so the next tap saves both tabs' progress.
     if (board && !dialog) {
-      const next = board.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p))
-      if (next && JSON.stringify(next.run) === JSON.stringify(board.run)) {
+      const next = currentBoard()
+      if (next && JSON.stringify(next.run) === JSON.stringify(board.run) &&
+          JSON.stringify(next.dispatch?.scores) === JSON.stringify(board.dispatch?.scores)) {
         board = next
         render(true)
         return

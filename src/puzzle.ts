@@ -94,6 +94,15 @@ export function replay(level: Level, path: number[], extra = 0): State | null {
   return state
 }
 
+export function laneChanges(path: number[], last?: number) {
+  let count = 0
+  for (const lane of path) {
+    if (last !== undefined && last !== lane) count++
+    last = lane
+  }
+  return count
+}
+
 /**
  * Each tap consumes exactly one head, so this is a finite DAG. Within one
  * search the level and capacity are constant. The consumed prefixes determine
@@ -101,15 +110,18 @@ export function replay(level: Level, path: number[], extra = 0): State | null {
  * current truck, then park the rest. Slot ordering never affects legality.
  * Costs are FUTURE parks so two histories at the same cursors share a result.
  * With at most four lanes of five parcels there are <= 6^4 = 1,296 nodes.
+ * Weekly play breaks ties by lane changes. Include the incoming lane in
+ * that cache key and keep looking even when parking cost reaches zero.
  */
-export function solve(level: Level, state: State): Solution | null {
+export function solve(level: Level, state: State, travel?: { last?: number }): Solution | null {
   const memo = new Map<number, Solution | null>()
-  function visit(s: State): Solution | null {
+  function visit(s: State, last?: number): Solution | null {
     if (won(level, s)) return { path: [], parks: 0 }
     let key = 0
     for (let lane = 0; lane < s.cursor.length; lane++) {
       key = key * (level.lanes[lane].length + 1) + s.cursor[lane]
     }
+    if (travel) key = key * (s.cursor.length + 1) + (last ?? -1) + 1
     const cached = memo.get(key)
     if (cached !== undefined) return cached
     let best: Solution | null = null
@@ -118,17 +130,22 @@ export function solve(level: Level, state: State): Solution | null {
       const next = move(level, s, lane)
       if (!next) continue
       const direct = next.parks === s.parks
-      const tail = visit(next)
+      const tail = visit(next, lane)
       if (!tail) continue
       const parks = tail.parks + (direct ? 0 : 1)
-      if (!best || parks < best.parks || (parks === best.parks && direct && !bestDirect)) {
-        best = { path: [lane, ...tail.path], parks }
+      if (best && parks > best.parks) continue
+      const path = [lane, ...tail.path]
+      const betterTie = travel
+        ? best && laneChanges(path, last) < laneChanges(best.path, last)
+        : direct && !bestDirect
+      if (!best || parks < best.parks || betterTie) {
+        best = { path, parks }
         bestDirect = direct
-        if (!parks) break
+        if (!parks && !travel) break
       }
     }
     memo.set(key, best)
     return best
   }
-  return visit(state)
+  return visit(state, travel?.last)
 }

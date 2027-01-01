@@ -1,3 +1,4 @@
+import { monday, total as weeklyTotal } from './weekly.ts'
 import { solve } from './puzzle.ts'
 import { available, best, checkpoint, harbor, island, tripFor, type Stop, type Trip } from './trips.ts'
 import { harborScene, stamp } from './harbor-art.ts'
@@ -61,6 +62,8 @@ export function lobby(p: Progress) {
   const run = resolve(p.active, unlocked(p))?.run
   const ready = missions(p).some((m) => !m.claimed && m.count >= m.goal)
   const done = p.daily[today()]
+  const record = p.weekly?.[monday()]
+  const weekly = record?.attempt ? '이어하기' : record?.best ? weeklyTotal(record.best) + '점' : '세 판 도전'
   const next = unlocked(p)
   return `<section class="home">
     <header>${wallet(p)}${speaker()}${round('settings', 'settings', '설정')}</header>
@@ -72,6 +75,7 @@ export function lobby(p: Progress) {
       ${btn('start', `${icon('play')}<b>${run ? '이어하기' : p.stars[47] ? '다시 도전' : '배송 시작'}</b><small>${label(run?.key ?? next)}</small>`, 'primary launch')}
       <div class="specials">
         ${btn('daily', `<span>${icon('day')}오늘의 배송</span>${done ? stars(done) : rewards({ coins: 60, gems: 6 })}`, 'today')}
+        ${btn('weekly', `<span>${icon('cup')}주간 배송</span><small>${weekly}</small>`, 'weekly-entry')}
         ${tripEntry(p, island)}
         ${tripEntry(p, harbor)}
       </div>
@@ -83,7 +87,7 @@ export function lobby(p: Progress) {
     </div></section>`
 }
 export type Tab = 'tools' | 'skins' | 'mock'
-export type Page = 'home' | 'game' | 'settings' | Trip['id'] | keyof typeof nav
+export type Page = 'home' | 'game' | 'weekly' | 'settings' | Trip['id'] | keyof typeof nav
 
 function islandChart(p: Progress, collected: number, perfect: boolean, locked: boolean) {
   const shortcuts = island.stops.map((stop, i) => {
@@ -269,7 +273,7 @@ function settings(p: Progress) {
     ${btn('reset', '저장 기록 초기화', 'danger wide')}</section>`
   )
 }
-export function page(p: Progress, name: Exclude<Page, 'game' | 'home'>, tab: Tab) {
+export function page(p: Progress, name: Exclude<Page, 'game' | 'home' | 'weekly'>, tab: Tab) {
   if (name === 'harbor' || name === 'island') {
     const trip = name === 'island' ? island : harbor
     return `<section class="page port ${name}"><header>${round('home', 'back', '홈으로')}<h2>${trip.title}</h2>${wallet(p)}</header>
@@ -321,7 +325,7 @@ export function checkout(id: string) {
 export function offlineDialog() {
   return modal(
     '오프라인 플레이',
-    `<p>배송지 56곳과 오늘의 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
+    `<p>배송지 56곳과 오늘의 배송, 주간 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
     <p id="offline-status" role="status"></p>
     ${btn('download', '오프라인 파일 받기', 'primary wide')}
     <p>홈 화면에 추가하려면 브라우저의 메뉴나 공유 버튼을 누르세요. 앱과 브라우저의 기록은 따로 저장될 수 있어요.</p>

@@ -12,6 +12,7 @@
     "test:mobile": "tsx scripts/mobile.ts",
     "test:harbor": "tsx scripts/mobile.ts --harbor",
     "test:island": "tsx scripts/mobile.ts --island",
+    "test:weekly": "tsx scripts/mobile.ts --weekly",
     "test:offline": "tsx scripts/offline.ts",
     "report": "tsx scripts/report.ts"
   },
