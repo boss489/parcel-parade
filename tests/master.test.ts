@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { audit } from '../scripts/audit.ts'
 import { atlas } from '../src/atlas.ts'
+import { practiceDialog } from '../src/floor.ts'
 import { practice } from '../src/practice.ts'
 import { fresh, isProgress } from '../src/progress.ts'
 import { bayCargo, bayFor, blocked, masterFailed, move, replay, solve, start, won, type Level, type State } from '../src/puzzle.ts'
@@ -77,6 +78,7 @@ test('first-click mistakes can take seven to fourteen actual legal taps to becom
     assert.equal(solve(l,replay(l,path.slice(0,1))!),null)
     const failed = practice({ level:l,state:end,stop,run:{key:stop.key,path,extra:0} })!
     assert.equal(failed.failed,path[0])
+    assert.equal(failed.failure?.turn,1)
     assert.deepEqual(failed.before,start(l))
     assert.equal(failed.tone,'danger')
   }
@@ -146,6 +148,8 @@ test('greedy matching heads can create dead ends seven and eleven moves later in
     assert.equal(path.length-pivot,i?11:7)
     const lesson=practice({level:l,state:end,stop,run:{key:stop.key,path,extra:0}})!
     assert.equal(lesson.failed,path[pivot])
+    assert.equal(lesson.failure?.turn,pivot+1)
+    assert.match(lesson.failure!.outcome,i ? /유리 소포/ : /대기 칸이 꽉/)
     assert.deepEqual(lesson.before,before)
     assert.equal(lesson.tone,'danger')
   }
@@ -285,8 +289,48 @@ test('a matching-head trap only loses with segregated bays, eight or ten legal t
     const lesson=practice({level:l,state:end,stop,run:{key:stop.key,path,extra:0}})!
     assert.equal(lesson.failed,path[c.pivot])
     assert.equal(lesson.tone,'danger')
-    assert.match(lesson.reason,/전용 칸/)
+    assert.equal(lesson.failure?.turn,c.pivot+1)
+    assert.match(lesson.reason,/물방울 소포 두 개.*일반 전용 칸/)
+    assert.match(lesson.failure!.outcome,i ? /일반 칸에 물방울.*3·4번 줄/ : /번개 냉장 소포.*녹았어요/)
+    // Cross-check the explanation independently, pruning every shared route
+    // that ever needs two ambient drops, even for non-optimal completions.
+    const shared = { ...l, splitParking: undefined }
+    function canAvoidPair(s: State): boolean {
+      if (won(shared,s)) return true
+      if (s.parked.filter((k,j) => k === 1 && s.chill?.[j] == null).length === 2) return false
+      return shared.lanes.some((_,j) => {
+        const next = move(shared,s,j)
+        return next && canAvoidPair(next)
+      })
+    }
+    assert.equal(canAvoidPair(wrong),false)
+    assert.equal(canAvoidPair(before),true)
   }
+})
+test('review separates the actual ending from alternate previews and never guesses a future failure', () => {
+  const stop = master.stops[5], level = stop.level
+  const board = (digits: string) => {
+    const path = lanes(digits)
+    return { level, stop, run: { key: stop.key, path, extra: 0 }, state: replay(level, path)! }
+  }
+  const latent = board('112')
+  assert.equal(solve(level, latent.state), null)
+  assert.equal(practice(latent)?.failure, undefined)
+  assert.doesNotMatch(practiceDialog(latent, 0), /rewind|outcome/)
+  for (const [digits, end] of [['1121142233', /녹았어요/], ['1121142323', /번개.*3·4번 줄/]] as const) {
+    const live = board(digits)
+    const saved = structuredClone(live.run)
+    const review = practice(live)!
+    assert.equal(review.failure?.turn, 3)
+    assert.match(review.failure!.outcome, end)
+    assert.match(practiceDialog(live, 0), /8수 되돌리기/)
+    assert.doesNotMatch(practiceDialog(live, 0, 3), /class="outcome"/)
+    assert.deepEqual(live.run, saved)
+  }
+  const immediate = board('1442')
+  assert.equal(practice(immediate)?.failure?.turn, 4)
+  assert.match(practice(immediate)!.reason, /1번 트럭이 번호표/)
+  assert.doesNotMatch(practiceDialog(immediate, 0), /class="outcome"/)
 })
 test('segregated parking rejects wrong cargo even with a vacant bay and consumes no countdown', () => {
   const l=master.stops[5].level

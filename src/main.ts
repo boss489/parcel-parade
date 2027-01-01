@@ -28,7 +28,7 @@ import {
 import { label, rating, resolve, today, type Board, type Run } from './run.ts'
 import { checkFiles, initOffline, manageFiles, paintOffline } from './offline.ts'
 import { btn, lobby, offlineDialog, instructions, checkout, modal, page, type Tab, type Page } from './lobby.ts'
-import { blockText } from './practice.ts'
+import { blockText, practice } from './practice.ts'
 import { floor, loss, practiceDialog, win } from './floor.ts'
 
 const app = document.querySelector<HTMLElement>('#app')!
@@ -369,7 +369,7 @@ function tap(i: number) {
     })
   }
 }
-function useTool(tool: 'undo' | 'hint' | 'slot') {
+function useTool(tool: 'undo' | 'hint' | 'slot', undoFrom?: number) {
   if (!board) return
   const { run, level, state } = board
   const free = board.stop || board.dispatch
@@ -379,9 +379,10 @@ function useTool(tool: 'undo' | 'hint' | 'slot') {
     return
   }
   if (tool === 'undo') {
-    if (!run.path.length) return
+    const turn = undoFrom ?? run.path.length
+    if (!turn) return
     markAssisted(board)
-    run.path.pop()
+    run.path.length = turn - 1
     delete run.tip
   } else if (tool === 'hint') {
     const best = solve(level, state, board.dispatch ? { last: run.path.at(-1) } : undefined)
@@ -550,6 +551,11 @@ function handle(key: string) {
     case 'help':
       open(board?.dispatch || route === 'weekly' ? weeklyHelp() : instructions(board?.stop))
       return
+    case 'rewind': {
+      const turn = board && practice(board)?.failure?.turn
+      if (turn) useTool('undo', turn)
+      return
+    }
     case 'undo':
     case 'hint':
       useTool(id)

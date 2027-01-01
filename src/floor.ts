@@ -1,11 +1,11 @@
-import { blockText, coldLoss, missedTicket, practice, soonest, warningForMove } from './practice.ts'
+import { blockText, coldLoss, masterBlock, missedTicket, practice, soonest, warningForMove } from './practice.ts'
 import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
 import { cleanMaster, masterPerfect, frost, isExpert, isMaster, island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, parcelLabel, stars, symbols, truck } from './art.ts'
 import { btn, modal, resultModal, rewards, round, speaker } from './lobby.ts'
-import { bayCargo, blocked, front, laneChanges, solve, won, type Level, type Parcel, type State } from './puzzle.ts'
+import { bayCargo, blocked, front, laneChanges, masterFailed, solve, won, type Level, type Parcel, type State } from './puzzle.ts'
 import { label, rating, type Board } from './run.ts'
 import type { Progress, Reward } from './progress.ts'
 
@@ -48,12 +48,17 @@ function snapshot(l: Level, s: State, skin: number, label: string) {
 export function practiceDialog(board: Board, skin: number, choice?: number) {
   const model = practice(board, choice)
   if (!model) return ''
-  const { before, after, failed, lane, title, reason, tone } = model
+  const { before, after, failed, failure, lane, title, reason, tone } = model
   const { level: l, run } = board
   const review = failed !== undefined
+  const original = lane === failed ? failure : undefined
+  const action = original && after && review ? `${failed + 1}번 줄 ${after.parks > before.parks ? '대기' : '바로 적재'}` : '다른 줄 비교'
+  const heading = failure ? `${failure.turn}수째 · ${action}` : review ? '막히기 전 한 수' : '한 수 연습'
+  const outcome = original && original.turn < run.path.length
+    ? `<div class="outcome"><b>${run.path.length}수째</b> ${original.outcome}</div>` : ''
   const choices = l.lanes.map((_, i) => {
     const item = front(l, before, i)
-    const note = i === failed ? '직전' : i === run.tip ? '힌트' : l.locks[i] > before.truck ? '잠김' : ''
+    const note = i === failed ? (failure ? '선택' : '직전') : i === run.tip ? '힌트' : l.locks[i] > before.truck ? '잠김' : ''
     const under = l.lanes[i][before.cursor[i] + 1]
     const label = `${note} ${i + 1}번 줄. ${item ? parcelName(item) : '완료'}${under ? ', 아래 ' + parcelName(under) : ''}`
     return `<button type="button" data-act="try:${i}" aria-label="${label}" aria-pressed="${lane === i}"${item ? '' : ' disabled'}>
@@ -61,17 +66,22 @@ export function practiceDialog(board: Board, skin: number, choice?: number) {
       <span class="under">${under ? '아래' + parcelLabel(under.kind, under) : '−'}</span>
     </button>`
   }).join('')
-  return modal(review ? '막히기 전 한 수' : '한 수 연습', `
+  const controls = failure
+    ? `<small>연습 중<span> · 다른 줄도 눌러 보세요.</span></small>
+      <div class="pair rewind">${btn('rewind', (run.path.length - failure.turn + 1) + '수 되돌리기', 'aqua')}${btn('close', '닫기')}</div>`
+    : `<small><span>다른 줄도 눌러 보세요. </span>저장과 보상은 없어요.</small>
+      ${btn('close', review ? '다시 도전 메뉴로' : '게임판으로 돌아가기', 'aqua wide')}`
+  return modal(heading, `
     <div class="practice">
       <div class="options" role="group" aria-label="연습할 줄 선택">${choices}</div>
       <div class="forecast" aria-live="polite">
         <div class="snapshot headings"><b></b><b>트럭</b><b>대기 칸</b><b>빈칸</b></div>
-        ${snapshot(l, before, skin, review ? '직전' : '현재')}
-        ${snapshot(l, after ?? before, skin, '예상')}
-        <div class="reason ${tone ?? ''}"><strong>${title}</strong>${reason}</div>
+        ${snapshot(l, before, skin, failure ? '전' : review ? '직전' : '현재')}
+        ${snapshot(l, after ?? before, skin, original ? '후' : '예상')}
+        <div class="reason ${tone ?? ''}"><strong>${original ? '이 선택으로 ' : ''}${title}</strong>${reason}</div>
+        ${outcome}
       </div>
-      <small><span>다른 줄도 눌러 보세요. </span>저장과 보상은 없어요.</small>
-      ${btn('close', review ? '다시 도전 메뉴로' : '게임판으로 돌아가기', 'aqua wide')}
+      ${controls}
     </div>`, false)
 }
 
@@ -259,11 +269,12 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
 
 export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress) {
   if (dispatch) return weeklyLoss()
-  const review = btn('practice', icon('help') + '막히기 전 한 수 비교', 'review-move')
+  const analyze = isMaster(stop) && masterFailed(l, s)
+  const review = btn('practice', icon('help') + (analyze ? '어디서 막혔을까? · 연습' : '막히기 전 한 수 비교'), 'review-move')
   if (stop) {
     const trip = tripFor(stop)
     const missed = missedTicket(l, s)
-    const reason = missed
+    const reason = analyze ? masterBlock(l, s) : missed
       ? `${missed.ticket}번 소포를 남겨 두고 트럭이 떠났어요. 번호표가 붙은 소포를 먼저 실어 보세요.`
       : trip === frost || isExpert(trip) ? coldLoss(l, s)
       : trip === island && s.parked.length === l.capacity

@@ -1,6 +1,7 @@
 import { symbols } from './art.ts'
-import { blocked, front, move, replay, solve, won, type Level, type State } from './puzzle.ts'
+import { bayCargo, blocked, front, masterFailed, move, replay, solve, won, type Level, type State } from './puzzle.ts'
 import { rating, type Board } from './run.ts'
+import { isMaster } from './trips.ts'
 
 export const blockText = {
   thawed: '냉장 소포가 녹았어요. 한 수 되돌려 보세요.',
@@ -33,15 +34,25 @@ function directCount(l: Level, s: State) {
   return count
 }
 
-export function coldLoss(level: Level, s: State) {
+export function coldLoss(level: Level, s: State, chosenKind?: number) {
   const cold = soonest(s)
   if (cold?.left === 0)
     return `${cold.name} 냉장 소포가 녹았어요. 대기시킨 뒤 두 수 안에 맞는 트럭이 와야 해요.`
   if (cold && cold.left < 3 - s.loaded)
     return `${cold.name} 소포는 ${cold.left}수 안에 실어야 하는데 지금 트럭에 ${3 - s.loaded}개가 더 필요해요. 냉장 소포를 더 늦게 꺼내 보세요.`
   // Check ordinary capacity separately before blaming a deadline.
-  if (level.splitParking && solve({ ...level, splitParking: undefined }, s))
-    return '냉장 전용 칸과 일반 전용 칸을 나눠 써야 해요. 같은 종류를 연달아 대기시키지 말고 다른 줄부터 살펴보세요.'
+  if (level.splitParking) {
+    const shared = { ...level, splitParking: undefined }
+    if (solve(shared, s)) {
+      // Name the pair only if *every* possible shared-bay finish needs it,
+      // including routes that spend more than par.
+      const pair = (at: State) => at.parked.length === 2 &&
+        at.parked.every((k, i) => k === chosenKind && at.chill?.[i] == null)
+      if (chosenKind !== undefined && !solve(shared, s, undefined, pair))
+        return `나중에 ${symbols[chosenKind]} 소포 두 개가 함께 기다려야 하는데 일반 전용 칸은 하나예요.`
+      return '같은 종류의 소포 두 개가 함께 기다려야 하는데 일반·냉장 전용 칸은 하나씩이에요.'
+    }
+  }
   const ambient = { ...level, splitParking: undefined, lanes: level.lanes.map((row) => row.map((q) => ({ ...q, cold: false }))) }
   if (!solve(ambient, { ...s, chill: undefined })) {
     if (level.lanes.some((row) => row.some((q) => q.ticket)))
@@ -58,6 +69,27 @@ export function coldLoss(level: Level, s: State) {
 
 export function missedTicket(l: Level, s: State) {
   return l.lanes.flatMap((row, i) => row.slice(s.cursor[i])).find((q) => q.ticket && q.ticket <= s.truck)
+}
+
+// Describe the observed stop, independently of what made the earlier move
+// unsolvable. A hint can also open the loss menu before play actually stops.
+export function masterBlock(l: Level, s: State) {
+  const missed = missedTicket(l, s)
+  if (missed) return `${missed.ticket}번 트럭이 번호표 소포를 두고 떠났어요.`
+  const cold = soonest(s)
+  if (cold?.left === 0) return `${cold.name} 냉장 소포가 두 수 만에 녹았어요.`
+  const reasons = l.lanes.map((_, i) => blocked(l, s, i))
+  for (const bay of ['ambientBay', 'coldBay'] as const) {
+    if (!reasons.includes(bay)) continue
+    const lanes = reasons.flatMap((r, i) => r === bay ? [i + 1] : []).join('·')
+    const ambient = bay === 'ambientBay'
+    const name = symbols[s.parked[bayCargo(l, s, ambient ? 0 : 1)]]
+    return `${ambient ? '일반' : '냉장'} 칸에 ${name} 소포가 있어 ${lanes}번 줄이 막혔어요.`
+  }
+  const need = `${symbols[l.order[s.truck]]} 소포가 ${3 - s.loaded}개 더 필요한데`
+  if (reasons.includes('full')) return `${need} 대기 칸이 꽉 찼어요.`
+  if (reasons.includes('fragile')) return `${need} 유리 소포는 대기할 수 없어요.`
+  return `${need} 꺼낼 수 있는 소포가 없어요.`
 }
 
 // Immediate consequences only. Settle automatic pickups before evaluating
@@ -84,10 +116,10 @@ export function warningForMove(l: Level, s: State, lane: number) {
   }
 }
 
-function deadEnd(l: Level, s: State) {
+function deadEnd(l: Level, s: State, chosenKind?: number) {
   const missed = missedTicket(l, s)
   if (missed) return `${missed.ticket}번 트럭이 번호표 소포를 두고 떠나요. 번호표부터 챙겨 보세요.`
-  if (l.lanes.some((row) => row.some((q) => q.cold))) return coldLoss(l, s)
+  if (l.lanes.some((row) => row.some((q) => q.cold))) return coldLoss(l, s, chosenKind)
   const need = 3 - s.loaded
   const direct = directCount(l, s)
   if (s.parked.length === l.capacity + s.extra && direct < need)
@@ -132,23 +164,29 @@ type Preview = {
   after?: State
   lane?: number
   failed?: number
+  failure?: { turn: number; outcome: string }
   title: string
   reason: string
   tone?: 'blocked' | 'danger' | 'caution' | 'open'
 }
-export function practice({ level: l, state, run, dispatch }: Board, choice?: number): Preview | undefined {
+export function practice({ level: l, state, run, dispatch, stop }: Board, choice?: number): Preview | undefined {
   if (dispatch || won(l, state)) return
   let before = state
   let best = solve(l, before)
   let failed: number | undefined
-  for (let i = run.path.length - 1; !best && i >= 0; i--) {
-    failed = run.path[i]
-    before = replay(l, run.path.slice(0, i), run.extra)!
+  // Once a prefix has no solution, none of its extensions can have one.
+  // The last solvable prefix ends just before the first irreversible tap.
+  let prefix = run.path.length
+  while (!best && prefix > 0) {
+    failed = run.path[--prefix]
+    before = replay(l, run.path.slice(0, prefix), run.extra)!
     best = solve(l, before)
   }
   if (!best) return
   const lane = choice ?? failed ?? run.tip
-  const base = { before, lane, failed }
+  const failure = failed !== undefined && isMaster(stop) && masterFailed(l, state)
+    ? { turn: prefix + 1, outcome: masterBlock(l, state) } : undefined
+  const base = { before, lane, failed, failure }
   if (lane === undefined) return { ...base, title: '어느 줄을 눌러 볼까요?', reason: '줄마다 맨 위 소포를 옮기면 트럭과 대기 칸이 어떻게 바뀔지 살펴보세요.' }
   const denied = blocked(l, before, lane)
   if (denied) {
@@ -159,7 +197,12 @@ export function practice({ level: l, state, run, dispatch }: Board, choice?: num
   }
   const after = move(l, before, lane)!
   const tail = solve(l, after)
-  if (!tail) return { ...base, after, title: '배송이 막혀요', reason: deadEnd(l, after), tone: 'danger' }
+  if (!tail) {
+    const original = lane === failed ? failure : undefined
+    const reason = original?.turn === run.path.length ? original.outcome
+      : deadEnd(l, after, original && front(l, before, lane)!.kind)
+    return { ...base, after, title: '배송이 막혀요', reason, tone: 'danger' }
+  }
   const potential = rating(l, { ...after, parks: after.parks + tail.parks })
   const dropped = potential < rating(l, { ...before, parks: before.parks + best.parks })
   const action = after.parks > before.parks ? '대기' : '바로 적재'

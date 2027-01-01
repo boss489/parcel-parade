@@ -300,6 +300,10 @@
   .practice small span {
     display: none;
   }
+  .modal:has(.rewind) .options {
+    margin: 0;
+    gap: 5px;
+  }
   .practice .wide {
     margin-top: 5px;
     padding-inline: 2px;

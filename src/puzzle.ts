@@ -147,10 +147,15 @@ export function laneChanges(path: number[], last?: number) {
  * Weekly play breaks ties by lane changes. Include the incoming lane in
  * that cache key and keep looking even when parking cost reaches zero.
  */
-export function solve(level: Level, state: State, travel?: { last?: number }): Solution | null {
+export function solve(
+  level: Level, state: State, travel?: { last?: number },
+  // Review can rule out a parking combination. This must be independent of
+  // the order of ordinary parcels, just like the memo key.
+  excludeParking?: (state: State) => boolean,
+): Solution | null {
   const memo = new Map<number | string, Solution | null>()
   function visit(s: State, last?: number): Solution | null {
-    if (s.chill?.includes(0)) return null
+    if (s.chill?.includes(0) || excludeParking?.(s)) return null
     if (won(level, s)) return { path: [], parks: 0 }
     let key: number | string = 0
     for (let lane = 0; lane < s.cursor.length; lane++) {

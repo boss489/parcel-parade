@@ -2363,6 +2363,39 @@ footer {
 .reason.danger strong {
   color: #9c2138;
 }
+.forecast:has(.outcome) .reason {
+  min-height: 0;
+}
+.modal:has(.rewind) .options {
+  margin-block: 6px 10px;
+}
+.modal:has(.rewind) h2 {
+  font-size: clamp(19px, 6vw, 25px);
+}
+.outcome {
+  padding: 7px;
+  font-size: 14px;
+  background: #ffedba;
+  border-top: 2px dashed #aa6336;
+}
+.outcome b {
+  display: inline-block;
+  background: var(--ink);
+  color: white;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.pair.rewind {
+  gap: 6px;
+  margin-top: 6px;
+}
+.rewind button {
+  padding-inline: 3px;
+  font-size: 14px;
+}
+.rewind .aqua {
+  flex: 2;
+}
 .practice small {
   display: block;
   margin-top: 10px;
@@ -2372,6 +2405,11 @@ footer {
   margin-top: 8px;
 }
 @media (max-height: 550px) {
+  .practice:has(.rewind) .outcome,
+  .practice:has(.rewind) .reason {
+    font-size: 13px;
+    padding: 4px;
+  }
   .modal:has(.practice) {
     padding-block: 8px 12px;
   }
