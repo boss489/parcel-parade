@@ -18,13 +18,49 @@ const svg = (inside: string, view = '0 0 32 32', cls = 'ic') =>
   `<svg aria-hidden="true" class="${cls}" viewBox="${view}" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${inside}</svg>`
 export function badge(k: number) {
   return svg(
-    `<circle cx="16" cy="16" r="14.6" fill="${color[k]}"/><path transform="translate(4 4) scale(.75)" d="${symbolsPath[k]}" fill="#fff" stroke="${deep[k]}"/>`,
+    `<circle cx="16" cy="16" r="14.6" fill="${color[k]}"/><path transform="translate(4 4) scale(.75)" d="${symbolsPath[k]}" fill="#fff" class="glyph" stroke="${deep[k]}"/>`,
     '0 0 32 32',
     'badge',
   )
 }
+// Each seal owns a 34×34 cell. Keep all rules visible even on a mixed parcel.
+function seals({ ticket, cold, fragile }: Partial<Parcel>) {
+  return [
+    ticket && `<g class="ticket"><rect x="1.5" y="1.5" width="31" height="31" rx="6" fill="#ffdf42" stroke-width="3"/>
+      <text x="17" y="27" font-size="28" font-weight="1000" fill="${ink}" stroke="none" text-anchor="middle">${ticket}</text></g>`,
+    cold && `<g class="snow">${snowLabel}</g>`,
+    fragile && `<g class="glass"><path d="M9 1.5H25L32.5 9V25L25 32.5H9L1.5 25V9Z" fill="#fff"/>
+      <path d="M10 7H24L23 15Q17 22 11 15ZM17 19V26M12 26H22" stroke-width="3.3" fill="#ff7567"/></g>`,
+  ].filter(Boolean)
+}
+
+// On short belts a full carton would shrink the rule to a few pixels.
+// Lay out the symbol and seals side by side instead of stacking them.
+export function parcelLabel(k: number, markings: Partial<Parcel>) {
+  const labels = seals(markings)
+  const width = 44 + 34 * labels.length
+  return svg(
+    `<rect x="1.5" y="1.5" width="${width - 3}" height="35" rx="8" fill="${color[k]}"/>
+    <path transform="translate(5 3)" d="${symbolsPath[k]}" fill="white" class="glyph" stroke="${deep[k]}"/>
+    ${labels.map((mark, i) => `<g transform="translate(${40 + i * 34} 2)">${mark}</g>`).join('')}`,
+    `0 0 ${width} 38`,
+    'parcel compact',
+  )
+}
+
 export function parcel(k: number, variant = 0, markings: Partial<Parcel> = {}) {
-  const { fragile, ticket, cold } = markings
+  const labels = seals(markings)
+  if (labels.length > 1) {
+    // In a tall lane use a second row so each mark gets half the width.
+    const cells = ['38 2', '2 38', '38 38']
+    return svg(
+      `<rect x="1.5" y="1.5" width="71" height="71" rx="9" fill="${color[k]}"/>
+      <path transform="translate(3 3)" d="${symbolsPath[k]}" fill="white" class="glyph" stroke="${deep[k]}"/>
+      ${labels.map((mark, i) => `<g transform="translate(${cells[i]})">${mark}</g>`).join('')}`,
+      '0 0 74 74',
+      'parcel stacked',
+    )
+  }
   return svg(
     `<path fill="${color[k]}" d="M4 15 12 4Q13 2 16 2H56Q59 2 60 4L68 15V50Q68 55 63 55H9Q4 55 4 50Z"/>
   <rect x="5" y="17" width="62" height="37" rx="5" fill="${color[k]}" stroke="none"/>
@@ -33,13 +69,10 @@ export function parcel(k: number, variant = 0, markings: Partial<Parcel> = {}) {
   <path d="M30 3H42L44 15V22L40 20 36 22 32 20 28 22V15Z" fill="${paper[variant]}" stroke-width="1.6"/>
   ${variant === 1 ? '<path d="M6 25H19V49H6ZM53 25H66V49H53Z" fill="#a4ffe2" stroke="none"/><path d="M12 28V40M59 28V40" stroke="#24a898" stroke-dasharray="2 4"/>' : variant === 2 ? '<path d="M5 25H67V37H5Z" fill="#ffbcd8" stroke="none"/><path d="M10 31H16M13 28V34M56 31H62M59 28V34" stroke="#c3426d"/>' : ''}
   <path d="M5 15H67M10 21V27" stroke-width="2"/>
-  <path d="M11 44V47M14 44V47M18 44V47" stroke-width="1.4"/>
-  <path d="${symbolsPath[k]}" transform="translate(20 19)" fill="white" stroke="${deep[k]}"/>
+  ${labels.length ? '' : '<path d="M11 44V47M14 44V47M18 44V47" stroke-width="1.4"/>'}
+  <path d="${symbolsPath[k]}" transform="${labels.length ? 'translate(9 21) scale(.92)' : 'translate(20 19)'}" fill="white" class="glyph" stroke="${deep[k]}"/>
   <path d="M55 42H61V47H55Z" fill="${paper[variant]}" stroke-width="1.4"/>
-  ${cold ? snowLabel : ''}
-  ${ticket ? `<rect x="43" y="1.5" width="27" height="25" rx="7" fill="#ffdf42" stroke-width="3"/>
-  <text x="56.5" y="22" font-size="23" font-weight="1000" fill="${ink}" stroke="none" text-anchor="middle">${ticket}</text>` : ''}
-  ${fragile ? '<circle cx="60" cy="12" r="10" fill="#fff"/><path d="M56 7H64L63 12 60 14 57 12ZM60 14V17M57 17H63" stroke-width="1.7" fill="#ff665c"/>' : ''}`,
+  ${labels.length ? `<g transform="translate(39 1) scale(.95)">${labels[0]}</g>` : ''}`,
     '0 0 72 58',
     'parcel',
   )
@@ -48,7 +81,7 @@ export function truck(k: number, variant: number, count: number) {
   return svg(
     `<path d="M9 46H122V55H9Z" fill="#567293"/><rect x="5" y="4" width="76" height="44" rx="6" fill="#fff8e0"/>
   <path d="M8 9H78V16H8Z" fill="${trucks[variant]}" stroke="none"/><path d="M6 17H80"/>
-  ${[0, 1, 2].map((i) => `<rect x="${10 + i * 23}" y="22" width="20" height="20" rx="4" fill="${count > i ? color[k] : '#dddccb'}" stroke-width="1.6" ${count <= i ? 'stroke-dasharray="3 3"' : ''}/>${count > i ? `<path d="${symbolsPath[k]}" transform="translate(${12 + i * 23} 24) scale(.5)" fill="white" stroke="${deep[k]}"/>` : ''}`).join('')}
+  ${[0, 1, 2].map((i) => `<rect x="${10 + i * 23}" y="22" width="20" height="20" rx="4" fill="${count > i ? color[k] : '#dddccb'}" stroke-width="1.6" ${count <= i ? 'stroke-dasharray="3 3"' : ''}/>${count > i ? `<path d="${symbolsPath[k]}" transform="translate(${12 + i * 23} 24) scale(.5)" fill="white" class="glyph" stroke="${deep[k]}"/>` : ''}`).join('')}
   <path d="M84 13H103Q108 13 111 18L121 34V52H84Z" fill="${trucks[variant]}"/>
   <path d="M90 19H105L114 34H90Z" fill="#9ee4ff"/><path d="M95 29 102 22" stroke="white" stroke-width="3"/>
   <path d="M91 39H96M116 43H121" stroke-width="3"/>

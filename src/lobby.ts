@@ -318,6 +318,7 @@ function settings(p: Progress) {
     toggle('sound', '게임 소리', sound.enabled) +
     toggle('music', '배경 음악', sound.music) +
     `<p class="note">게임 소리를 끄면 배경 음악과 효과음이 모두 꺼져요.</p>` +
+    toggle('contrast', '소포 기호 고대비', !!p.settings.contrast) +
     toggle('motion', '움직임 효과', p.settings.motion) +
     toggle('haptics', '진동', p.settings.haptics) +
     `<p class="note">기기의 동작 줄이기 설정을 따릅니다. 진동은 지원하는 기기에서만 작동합니다.</p>
@@ -370,7 +371,8 @@ export function instructions(stop?: Stop) {
         <p>맨 위 소포를 눌러 같은 기호 세 개를 실으면 트럭이 떠나요. 다른 기호는 대기 칸에 뒀다가 자동으로 실어요.</p>
         <p class="ticket-rule">${parcel(3, 0, { ticket: 1 })}<b>노란 번호표</b><br>같은 번호의 트럭에만 실어요. 기호가 같아도 다음 트럭으로 미룰 수 없어요.</p>
         <p class="ticket-rule">${parcel(0, 0, { cold: true })}<b>눈꽃 소포</b><br>대기시킨 뒤 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.</p>
-        <p>유리는 바로 실어야 해요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요. 대기 목표를 지키면 별 3개예요.</p>
+        <p class="ticket-rule">${parcel(2, 0, { fragile: true })}<b>유리잔 소포</b><br>대기 칸에 둘 수 없어요. 맞는 트럭이 오면 바로 실으세요.</p>
+        <p>빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요. 대기 목표를 지키면 별 3개예요.</p>
       </div>`,
     )
   if (trip === island)

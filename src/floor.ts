@@ -1,9 +1,9 @@
-import { blockText, coldLoss, missedTicket, practice, soonest } from './practice.ts'
+import { blockText, coldLoss, missedTicket, practice, soonest, warningForMove } from './practice.ts'
 import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
 import { frost, island, observatory, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
-import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
+import { badge, icon, parcel, parcelLabel, stars, symbols, truck } from './art.ts'
 import { btn, modal, resultModal, rewards, round, speaker } from './lobby.ts'
 import { blocked, front, laneChanges, solve, won, type Level, type Parcel, type State } from './puzzle.ts'
 import { label, rating, type Board } from './run.ts'
@@ -15,21 +15,27 @@ function bay(s: State, i: number, capacity: number, skin: number) {
   const occupied = i < s.parked.length
   const name = occupied ? symbols[s.parked[i]] : '비었음'
   const status = left == null ? '' : ` 냉장 소포, ${left}수 남음`
+  const cargo = !occupied ? 'P' : left == null ? parcel(s.parked[i], skin) : badge(s.parked[i])
   const timer = left == null ? '' : `<b class="remaining${left < 2 ? ' urgent' : ''}">${left}수</b>`
   return `<span class="bay ${i >= capacity ? 'extra' : ''}" role="img" aria-label="${i + 1}번 대기 칸 ${name}${status}">
-    ${occupied ? parcel(s.parked[i], skin) : 'P'}${timer}</span>`
+    ${cargo}${timer}</span>`
 }
 
 function parcelName(q: Parcel) {
-  const rule = q.ticket ? q.ticket + '번 트럭 전용 ' : q.fragile ? '직송 전용 ' : q.cold ? '냉장 두 수 ' : ''
-  return rule + symbols[q.kind]
+  return [q.ticket && q.ticket + '번 트럭 전용', q.cold && '냉장 두 수', q.fragile && '유리 직송 전용', symbols[q.kind]]
+    .filter(Boolean).join(' ')
+}
+
+function piece(q: Parcel, skin: number) {
+  return `<span class="piece">${parcel(q.kind, skin, q)}${parcelLabel(q.kind, q)}</span>`
 }
 
 function snapshot(l: Level, s: State, skin: number, label: string) {
   const cap = l.capacity + s.extra
   const target = l.order[s.truck]
+  const number = l.lanes.some((row) => row.some((q) => q.ticket)) ? `<b>${s.truck + 1}번</b>` : ''
   const truckInfo = won(l, s) ? '완료'
-    : `<span role="img" aria-label="${s.truck + 1}번 ${symbols[target]} 트럭, 3개 중 ${s.loaded}개">${badge(target)}${s.loaded}/3</span>`
+    : `<span role="img" aria-label="${s.truck + 1}번 ${symbols[target]} 트럭, 3개 중 ${s.loaded}개">${number}${badge(target)}${s.loaded}/3</span>`
   return `<div class="snapshot">
     <b>${label}</b><div class="load">${truckInfo}</div>
     <div class="slots">${Array.from({ length: cap }, (_, i) => bay(s, i, l.capacity, skin)).join('')}</div>
@@ -49,8 +55,8 @@ export function practiceDialog(board: Board, skin: number, choice?: number) {
     const under = l.lanes[i][before.cursor[i] + 1]
     const label = `${note} ${i + 1}번 줄. ${item ? parcelName(item) : '완료'}${under ? ', 아래 ' + parcelName(under) : ''}`
     return `<button type="button" data-act="try:${i}" aria-label="${label}" aria-pressed="${lane === i}"${item ? '' : ' disabled'}>
-      <b>${note} ${i + 1}번</b>${item ? parcel(item.kind, skin, item) : '완료'}
-      <span class="under">${under ? '아래' + parcel(under.kind, skin, under) : '−'}</span>
+      <b>${note} ${i + 1}번</b>${item ? piece(item, skin) : '완료'}
+      <span class="under">${under ? '아래' + parcelLabel(under.kind, under) : '−'}</span>
     </button>`
   }).join('')
   return modal(review ? '막히기 전 한 수' : '한 수 연습', `
@@ -109,6 +115,7 @@ function lane(l: Level, s: State, i: number) {
   const wait = l.locks[i] - s.truck
   const front = list[0]
   const status = blocked(l, s, i)
+  const risk = warningForMove(l, s, i)
   const send = front?.kind === l.order[s.truck]
   let caption = send ? '▲ 적재' : front?.cold ? '대기 2수' : '대기'
   if (wait > 0) caption = `${icon('lock')}${wait}대`
@@ -116,14 +123,15 @@ function lane(l: Level, s: State, i: number) {
   else if (status === 'ticket') caption = `${front.ticket}번 전용`
   else if (status === 'fragile') caption = '직송만'
   else if (status === 'full') caption = '가득 참'
+  else if (risk) caption = `<b>!</b>${risk.short}`
   const aria =
     `${i + 1}번 줄. ${wait > 0 ? `트럭 ${wait}대 후 열림. ` : status ? blockText[status] : send ? '바로 적재' : '대기'} ` +
-    list.map(parcelName).join(', ')
+    (risk ? risk.detail + ' ' : '') + list.map(parcelName).join(', ')
   return {
     list,
     aria,
     caption,
-    style: wait > 0 ? 'locked' : !front ? 'empty' : status ? 'stopped' : send ? 'send' : 'park',
+    style: wait > 0 ? 'locked' : !front ? 'empty' : status ? 'stopped' : risk ? 'risk' : send ? 'send' : 'park',
   }
 }
 
@@ -157,12 +165,26 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
   const rows = Math.max(...l.lanes.map((row) => row.length))
   const order = l.order.slice(s.truck + 1)
   const restored = run.path.length > 0
+  const tickets = new Set<number>()
+  if (numbered) l.lanes.forEach((row, i) => {
+    for (const q of row.slice(s.cursor[i])) if (q.ticket) tickets.add(q.ticket)
+  })
+  const due = tickets.has(current + 1)
   const truckLabel = numbered
-    ? `<span class="truck-no">${current + 1}번 트럭</span>`
+    ? `<span class="truck-no">${current + 1}번 트럭</span>${due ? '<span class="due">표 남음</span>' : ''}`
     : `${current + 1} / ${l.order.length}대`
   const last = done ? '모두 출발' : '마지막 트럭'
-  const upcoming = order.map((k, i) => numbered ? `<span>${badge(k)}${current + i + 2}</span>` : badge(k))
-  const names = order.map((k, i) => (numbered ? current + i + 2 + '번 ' : '') + symbols[k])
+  const upcoming = order.map((k, i) => {
+    const n = current + i + 2
+    const pending = tickets.has(n)
+    return {
+      html: numbered ? `<span>${badge(k)}<b class="${pending ? 'pending' : ''}">${n}</b></span>` : badge(k),
+      name: (numbered ? n + '번 ' : '') + symbols[k] + (pending ? ' 번호표 남음' : ''),
+    }
+  })
+  const free = cap - s.parked.length
+  const space = !free ? '가득 참' : free === 1 && s.parked.length ? '1칸 남음' : '대기 칸'
+  const usage = dispatch ? `${s.parked.length} / ${cap}` : `누적 ${s.parks}회`
   const scene = !stop ? '' : numbered || trip === frost ? stamp(stop.stamp, done) : objective(stop.key, s, p.skin.truck)
   const back = dispatch ? round('weekly', 'back', '코스 보기')
     : trip && guidance.reviewing ? round('levels', 'back', '노선도로')
@@ -181,11 +203,13 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
       <div class="road">${truck(target, p.skin.truck, count)}<b>${truckLabel}</b></div>
       <div class="cargo">
         <div class="target" aria-live="polite">${badge(target)}<strong>${symbols[target]}</strong> <b>${count} / 3</b></div>
-        <div class="order" role="img" aria-label="${order.length ? '다음 트럭 ' + names.join(', ') : last}">
-          ${order.length ? '다음 ' + upcoming.join('') : last}</div>
+        <div class="order" role="img" aria-label="${order.length ? '다음 트럭 ' + upcoming.map((t) => t.name).join(', ') : last}">
+          ${order.length ? '다음 ' + upcoming.map((t) => t.html).join('') : last}</div>
       </div>
     </div>
-    <div class="parking"><b>대기 칸<small>${dispatch ? `${s.parked.length} / ${cap}` : `누적 ${s.parks}회`}</small></b><span class="slots">
+    <div class="parking">
+      <b role="img" aria-label="대기 칸 ${free}개 남음, ${usage}"><span class="${free ? '' : 'full'}">${space}</span><small>${usage}</small></b>
+      <span class="slots">
       ${Array.from({ length: cap }, (_, i) => bay(s, i, l.capacity, p.skin.box)).join('')}</span>
       <div class="par">${goals}</div>
     </div>
@@ -196,7 +220,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
         return btn(
           `lane:${i}`,
           `<span class="cap">${run.tip === i ? icon('hint') + '여기' : caption}</span>
-        <span class="belt">${list.map((q) => parcel(q.kind, p.skin.box, q)).join('')}</span>
+        <span class="belt">${list.map((q) => piece(q, p.skin.box)).join('')}</span>
         <span class="axle">${last ? '직전 ' : ''}${i + 1}</span>`,
           `lane ${style} ${run.tip === i ? 'lit' : ''}${last ? ' last' : ''}`,
           (last ? '직전 선택. ' : '') + aria,

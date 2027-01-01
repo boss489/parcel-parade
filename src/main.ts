@@ -86,6 +86,7 @@ function render(keep = false) {
   const scroll = keep ? $('.scroll')?.scrollTop : 0
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.act : ''
   document.body.classList.toggle('still', !motion())
+  document.body.classList.toggle('contrast', !!p.settings.contrast)
   document.body.dataset.skin = String(p.skin.workshop)
   const html = route === 'home' ? lobby(p)
     : route === 'game' ? floor(board!, p, { guideHidden, reviewing, lesson })
@@ -264,7 +265,7 @@ function tap(i: number) {
   }
   toast.textContent = ''
   const next = move(l, s, i)!
-  const from = lane.querySelector('.parcel')!.getBoundingClientRect()
+  const from = lane.querySelector('.piece')!.getBoundingClientRect()
   const bays = [...app.querySelectorAll('.bay')].map((b) => b.getBoundingClientRect())
   const target = $('.road .truck')!.getBoundingClientRect()
   const current = l.lanes[i][s.cursor[i]]
@@ -595,6 +596,7 @@ function handle(key: string) {
       sound.toggle(id)
       render(true)
       return
+    case 'contrast':
     case 'motion':
     case 'haptics':
       p.settings[id] = !p.settings[id]

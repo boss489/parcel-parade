@@ -18,7 +18,7 @@ export interface Progress {
   hub: number
   skin: Record<Theme, number>
   owned: Record<Theme, number[]>
-  settings: { motion: boolean; haptics: boolean }
+  settings: { motion: boolean; haptics: boolean; contrast?: boolean }
   active: unknown
   stops?: Record<string, { best: number; run?: unknown }>
   claims: string[]
@@ -297,6 +297,7 @@ export function isProgress(data: unknown): data is Progress {
     }) &&
     typeof p.settings?.motion === 'boolean' &&
     typeof p.settings.haptics === 'boolean' &&
+    (p.settings.contrast === undefined || typeof p.settings.contrast === 'boolean') &&
     idList(p.claims) &&
     idList(p.receipts) &&
     (p.stops === undefined ||

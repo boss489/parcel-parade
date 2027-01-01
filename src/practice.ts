@@ -56,6 +56,30 @@ export function missedTicket(l: Level, s: State) {
   return l.lanes.flatMap((row, i) => row.slice(s.cursor[i])).find((q) => q.ticket && q.ticket <= s.truck)
 }
 
+// Immediate consequences only. Settle automatic pickups before evaluating
+// deadlines, including a last-turn rescue across multiple departures.
+export function warningForMove(l: Level, s: State, lane: number) {
+  const next = move(l, s, lane)
+  if (!next) return
+  const missed = next.truck > s.truck && missedTicket(l, next)
+  if (missed) return { short: '표 놓침', detail: `${missed.ticket}번 트럭이 번호표 소포를 두고 떠나요.` }
+  if (!next.chill) return
+  for (const [i, left] of next.chill.entries()) {
+    if (left === null) continue
+    const kind = next.parked[i]
+    // Even with every required head available, each empty space on an
+    // intervening truck costs a tap. Cargo already parked can ride for free.
+    const arrival = l.order.indexOf(kind, next.truck + 1)
+    const ahead = l.order.slice(next.truck, arrival)
+    const automatic = next.parked.filter((k) => ahead.includes(k)).length
+    if (left < ahead.length * 3 - next.loaded - automatic) {
+      const detail = left === 0 ? `${symbols[kind]} 냉장 소포가 녹아요.`
+        : `${symbols[kind]} 냉장 소포를 ${left}수 안에 실을 수 없어요.`
+      return { short: '녹아요', detail }
+    }
+  }
+}
+
 function deadEnd(l: Level, s: State) {
   const missed = missedTicket(l, s)
   if (missed) return `${missed.ticket}번 트럭이 번호표 소포를 두고 떠나요. 번호표부터 챙겨 보세요.`

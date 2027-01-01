@@ -210,6 +210,20 @@ test('save / profile, active run, settings, purchases, goals and tools round-tri
   assert.deepEqual(load(db), { progress: p, status: 'ok' })
 })
 
+test('save / optional symbol contrast preserves legacy v1 data and accepts booleans only', () => {
+  const db = new MemoryStorage()
+  const original = fresh()
+  assert.ok(save(original, db))
+  const { progress } = load(db)
+  assert.equal(progress.settings.contrast, undefined)
+  for (const contrast of [true, false]) {
+    progress.settings.contrast = contrast
+    assert.ok(save(progress, db))
+    assert.deepEqual(load(db).progress, { ...original, settings: { ...original.settings, contrast } })
+  }
+  assert.equal(isProgress({ ...progress, settings: { ...progress.settings, contrast: 'off' } }), false)
+})
+
 for (const key of [primary, backup]) {
   test('save / recover latest copy after damage to ' + key, () => {
     const db = new MemoryStorage()

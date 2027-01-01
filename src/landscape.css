@@ -237,6 +237,17 @@
   .game .order .badge {
     width: 17px;
   }
+  .game .cap {
+    letter-spacing: -0.065em;
+  }
+  .game .risk .cap {
+    gap: 0;
+  }
+  .game .risk .cap b {
+    width: 7px;
+    background: none;
+    color: white;
+  }
   .game .belt {
     padding-inline: 1px;
   }
@@ -279,7 +290,7 @@
     padding: 2px;
     gap: 0;
   }
-  .options .parcel {
+  .options .piece {
     height: 26px;
   }
   .options .under .parcel {
@@ -299,5 +310,11 @@
 @media (orientation: landscape) and (max-height: 550px) and (min-width: 480px) and (max-width: 699px) {
   .game .coach:has(.practice-link) > svg {
     display: none;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 540px) and (max-width: 599px) {
+  .game .cap {
+    font-size: 12px;
   }
 }

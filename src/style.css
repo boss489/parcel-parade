@@ -886,6 +886,18 @@ footer,
 .park .cap {
   background: #ffdd6f;
 }
+.risk .cap {
+  background: repeating-linear-gradient(-45deg, #861c35 0 5px, #a92c3f 5px 10px);
+  color: white;
+  gap: 2px;
+}
+.risk .cap b {
+  background: white;
+  color: #83172c;
+  border-radius: 50%;
+  width: 1em;
+  line-height: 1;
+}
 .locked .cap {
   background: repeating-linear-gradient(-45deg, #ffb930 0 8px, #ffcf48 8px 16px);
 }
@@ -921,6 +933,7 @@ footer,
   background: #fff;
 }
 .belt {
+  --bonus: 8px;
   display: flex;
   width: 100%;
   flex: 1;
@@ -937,8 +950,9 @@ footer,
 .belt:after {
   position: absolute;
   content: '';
-  inset: 0 3px auto;
-  height: calc((100% - 6px) / var(--rows));
+  inset: 3px 3px auto;
+  height: calc((100% - 6px - var(--bonus)) / var(--rows) + var(--bonus));
+  box-sizing: border-box;
   border-radius: 10px;
   background: #d5f9ff23;
   border: 2px dashed #c7e6f89c;
@@ -946,18 +960,46 @@ footer,
 .empty .belt:after {
   display: none;
 }
-.belt .parcel {
+.piece {
+  display: block;
+  container-type: size;
+}
+.piece .parcel {
+  width: 100%;
+  height: 100%;
+}
+.piece .parcel + .compact {
+  display: none;
+}
+@container (max-height: 35px) or (max-width: 49px) {
+  .piece .parcel:first-child:not(.stacked) {
+    display: none;
+  }
+  .piece .parcel:not(.stacked) + .compact {
+    display: block;
+  }
+}
+@container (min-aspect-ratio: 3/2) {
+  .piece .stacked {
+    display: none;
+  }
+  .piece .stacked + .compact {
+    display: block;
+  }
+}
+.belt .piece {
   min-height: 0;
   width: 92%;
-  height: calc(100% / var(--rows));
+  height: calc((100% - var(--bonus)) / var(--rows));
   z-index: 1;
   filter: drop-shadow(0 2px 0 #10223966);
 }
-.belt .parcel:first-child {
+.belt .piece:first-child {
+  height: calc((100% - var(--bonus)) / var(--rows) + var(--bonus));
   width: 100%;
   filter: drop-shadow(0 2px 0 #06163588);
 }
-.locked .belt .parcel {
+.locked .belt .piece {
   opacity: 0.79;
 }
 .coach {
@@ -1469,6 +1511,26 @@ footer {
 }
 .island .road {
   background: linear-gradient(#ffa47a, #ffefb8 44%, #20b2b9 44% 57%, var(--ink) 57% 60%, #35617a 60%);
+}
+.road b:has(.due) {
+  display: flex;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: clamp(12px, 2vw, 14px);
+  letter-spacing: -0.04em;
+}
+.road b:has(.due) .truck-no {
+  padding-inline: 3px;
+}
+.due {
+  padding-inline: 2px;
+  background: var(--ink);
+  border-radius: 4px;
+}
+.order .pending {
+  background: #ffdf42;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .truck-no {
   color: var(--ink);
@@ -2138,27 +2200,32 @@ footer {
 .frost .road {
   background: linear-gradient(#305396, #48dcd1 44%, #edffff 44% 57%, var(--ink) 57% 60%, #426193 60%);
 }
-.frost .bay, .observatory .bay {
-  position: relative;
-}
 .bay:has(.remaining) {
-  background: #aeffff;
-  border-color: #114978;
+  background: #d6ffff;
+  border: 2px solid #114978;
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.bay .badge {
+  width: 100%;
+  height: 100%;
 }
 .remaining {
-  position: absolute;
-  top: -6px;
-  right: -3px;
+  width: 100%;
   line-height: 1.12;
-  border-radius: 6px;
-  padding: 1px 3px;
+  text-align: center;
+  white-space: nowrap;
   font-size: 13px;
   color: white;
   background: #0b497e;
-  box-shadow: 0 0 0 1px white;
 }
 .remaining.urgent {
-  background: #af2240;
+  background: #a31938;
+}
+.remaining.urgent:after {
+  content: '!';
+  padding-left: 1px;
 }
 
 /* One-turn comparisons stay separate from the live belts and tool buttons. */
@@ -2195,7 +2262,7 @@ footer {
   background: var(--gold);
   box-shadow: 0 3px var(--ink), inset 0 0 0 2px white;
 }
-.options .parcel {
+.options .piece {
   width: min(85%, 56px);
   height: 42px;
 }
@@ -2208,7 +2275,7 @@ footer {
   font-size: 12px;
 }
 .options .under .parcel {
-  width: 26px;
+  width: 30px;
   height: 22px;
 }
 .options button[aria-pressed=true] b {
@@ -2236,13 +2303,30 @@ footer {
 .snapshot:not(.headings) + .snapshot {
   border-top: 2px dashed #b9c3c7;
 }
+.snapshot .load b {
+  font-size: 12px;
+  padding-inline: 2px;
+  background: #ffdf42;
+  border-radius: 4px;
+}
+.snapshot .load span:has(b) {
+  display: grid;
+  grid-template-columns: auto auto;
+  font-size: 13px;
+  gap: 0 3px;
+  line-height: 1.15;
+}
+.snapshot .load span:has(b) .badge {
+  grid-row: 1 / 3;
+  width: 22px;
+}
 .snapshot .load span {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
 }
-.snapshot .badge {
+.snapshot .load .badge {
   width: 26px;
 }
 .snapshot .slots {
@@ -2253,7 +2337,7 @@ footer {
   position: relative;
   max-width: 42px;
 }
-.snapshot .full {
+.full {
   color: #af2240;
 }
 .reason {
@@ -2294,7 +2378,7 @@ footer {
   .options {
     margin: 6px 0 10px;
   }
-  .options .parcel {
+  .options .piece {
     height: 32px;
   }
   .snapshot {
@@ -2310,4 +2394,20 @@ footer {
     font-size: 14px;
     padding: 6px;
   }
+}
+
+/* Extra ink for the matching shapes on parcels, truck beds and route badges. */
+.contrast .glyph {
+  stroke: #071526;
+  stroke-width: 4;
+  fill: white;
+}
+.contrast .locked .piece {
+  opacity: 1;
+}
+.contrast .belt:after {
+  border-color: white;
+}
+.contrast .risk .cap {
+  background: repeating-linear-gradient(-45deg, #030d1a 0 5px, #3a4253 5px 10px);
 }
