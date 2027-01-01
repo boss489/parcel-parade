@@ -1,8 +1,9 @@
+import type { Stop } from './trips.ts'
 import { isDay } from './progress.ts'
 import { daily, levels } from './levels.ts'
 import { replay, solve, won, type Level, type State } from './puzzle.ts'
 export type Run = { key: number | string; path: number[]; extra: number; tip?: number }
-export type Board = { run: Run; level: Level; state: State }
+export type Board = { run: Run; level: Level; state: State; stop?: Stop }
 export const label = (key: Run['key']) =>
   typeof key === 'number'
     ? `스테이지 ${key}`
@@ -18,16 +19,22 @@ export function today(now = new Date()) {
 }
 export function resolve(value: unknown, max: number): Board | null {
   if (!value || typeof value !== 'object') return null
-  const run = value as Run
-  const { key, path, extra, tip } = run
+  const { key } = value as Run
   if (
     typeof key === 'number'
       ? !Number.isInteger(key) || key < 1 || key > max
       : typeof key !== 'string' || !isDay(key)
   )
     return null
-  const level = typeof key === 'number' ? levels[key - 1] : daily(key)
+  return restore(value, typeof key === 'number' ? levels[key - 1] : daily(key), key)
+}
+
+export function restore(value: unknown, level: Level, expected: Run['key']): Board | null {
+  if (!value || typeof value !== 'object') return null
+  const run = value as Run
+  const { key, path, extra, tip } = run
   if (
+    key !== expected ||
     !level ||
     !Array.isArray(path) ||
     path.length > 18 ||

@@ -17,6 +17,7 @@ export interface Progress {
   owned: Record<Theme, number[]>
   settings: { motion: boolean; haptics: boolean }
   active: unknown
+  stops?: Record<string, { best: number; run?: unknown }>
   claims: string[]
   receipts: string[]
 }
@@ -44,7 +45,7 @@ export function unlocked(p: Progress): number {
   return index === -1 ? stageCount : index + 1
 }
 
-function grant(p: Progress, reward: Reward) {
+export function grant(p: Progress, reward: Reward) {
   p.coins += reward.coins ?? 0
   p.gems += reward.gems ?? 0
   for (const tool of tools) p.tools[tool] += reward[tool] ?? 0
@@ -276,6 +277,13 @@ export function isProgress(data: unknown): data is Progress {
     typeof p.settings.haptics === 'boolean' &&
     idList(p.claims) &&
     idList(p.receipts) &&
+    (p.stops === undefined ||
+      (p.stops !== null &&
+        typeof p.stops === 'object' &&
+        !Array.isArray(p.stops) &&
+        Object.entries(p.stops).every(
+          ([id, stop]) => validId(id) && amount(stop?.best) && stop.best <= 3,
+        ))) &&
     'active' in p
   )
 }

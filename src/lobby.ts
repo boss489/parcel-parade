@@ -1,3 +1,6 @@
+import { solve } from './puzzle.ts'
+import { available, best, checkpoint, harbor } from './trips.ts'
+import { harborScene, stamp } from './harbor-art.ts'
 import { sound } from './sound.ts'
 import { icon, stars, parcel, truck, logo, sky, badge, symbols } from './art.ts'
 import { hero } from './hero.ts'
@@ -41,6 +44,12 @@ export function lobby(p: Progress) {
   const run = resolve(p.active, unlocked(p))?.run
   const ready = missions(p).some((m) => !m.claimed && m.count >= m.goal)
   const done = p.daily[today()]
+  const collected = harbor.stops.filter((s) => best(p, s)).length
+  const port = !available(p, harbor, harbor.stops[0])
+    ? `${harbor.opensAfter}단계 완료 후`
+    : harbor.stops.some((s) => checkpoint(p, s))
+      ? '이어하기'
+      : `도장 ${collected}/${harbor.stops.length}`
   const next = unlocked(p)
   return `<section class="home">
     <header>${wallet(p)}${speaker()}${round('settings', 'settings', '설정')}</header>
@@ -50,7 +59,10 @@ export function lobby(p: Progress) {
     </div>
     <div class="dock">
       ${btn('start', `${icon('play')}<b>${run ? '이어하기' : p.stars[47] ? '다시 도전' : '배송 시작'}</b><small>${label(run?.key ?? next)}</small>`, 'primary launch')}
-      ${btn('daily', `${icon('day')}오늘의 배송 ${done ? stars(done) : rewards({ coins: 60, gems: 6 })}`, 'today')}
+      <div class="specials">
+        ${btn('daily', `<span>${icon('day')}오늘의 배송</span>${done ? stars(done) : rewards({ coins: 60, gems: 6 })}`, 'today')}
+        ${btn('harbor', `${stamp('출항', collected === harbor.stops.length)}<span>달빛 항구<small>${port}</small></span>`, 'port-entry')}
+      </div>
       <nav>${Object.entries(nav)
         .map(([k, v]) =>
           btn(k, `${icon(k)}${v}${k === 'missions' && ready ? '<i aria-label="받을 보상 있음">!</i>' : ''}`),
@@ -59,7 +71,53 @@ export function lobby(p: Progress) {
     </div></section>`
 }
 export type Tab = 'tools' | 'skins' | 'mock'
-export type Page = 'home' | 'game' | 'settings' | keyof typeof nav
+export type Page = 'home' | 'game' | 'settings' | 'harbor' | keyof typeof nav
+
+function harborMap(p: Progress) {
+  const { stops, opensAfter } = harbor
+  const collected = stops.filter((s) => best(p, s)).length
+  const locked = !available(p, harbor, stops[0])
+  const status = [
+    '방파제에 하트 트럭이 갇혔어요!',
+    '트럭이 공방에 도착했어요. 유리를 실어 주세요.',
+    '등대가 켜졌어요. 이제 배를 띄울 차례예요.',
+    '배가 떠났어요! 항구 도장을 모두 모았어요.',
+  ]
+  return `<div class="port-chart">
+    <div class="postcard">${harborScene(collected, p.skin.truck)}
+      <p role="status">${status[collected]}</p>
+    </div>
+    <div class="summary">항구 도장 ${collected} / ${stops.length}<span>${token(
+      'star',
+      stops.reduce((sum, s) => sum + best(p, s), 0),
+    )} / ${stops.length * 3}</span></div>
+    ${locked ? btn('levels', `${icon('lock')}스테이지 ${opensAfter}까지 완료하기`, 'primary wide') : ''}
+    ${stops
+      .map((stop, i) => {
+        const open = available(p, harbor, stop)
+        const score = best(p, stop)
+        const board = checkpoint(p, stop)
+        let action = score ? '다시 도전' : '도전'
+        if (!open) action = locked ? '잠김' : `${i}번 완료 후`
+        else if (board)
+          action = solve(stop.level, board.state) ? `이어하기 · ${board.run.path.length}수` : '막힌 판 보기'
+        const label = `${i + 1}. ${stop.title}`
+        return btn(
+          'stop:' + stop.key,
+          `${stamp(stop.stamp, !!score)}
+        <span class="brief"><b>${label}</b><small>${stop.mission}</small>
+          <span class="ticket">${score ? stars(score) : rewards(stop.reward)}<strong>${open ? '' : icon('lock')}${action}</strong></span>
+        </span>`,
+          'port-stop' + (open && !score ? ' current' : ''),
+          `${label}. ${stop.mission} ${score ? stop.stamp + ' 도장 획득, 별 ' + score + '개' : '첫 보상 ' + stop.reward.coins + '코인' + (stop.reward.gems ? ', 보석 ' + stop.reward.gems + '개' : '')}. ${action}`,
+          !open,
+        )
+      })
+      .join('')}
+    <p class="note">힌트와 되돌리기는 무료예요. 부두마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.</p>
+  </div>`
+}
+
 function stageMap(p: Progress) {
   const next = unlocked(p)
   return (
@@ -178,6 +236,9 @@ function settings(p: Progress) {
   )
 }
 export function page(p: Progress, name: Exclude<Page, 'game' | 'home'>, tab: Tab) {
+  if (name === 'harbor')
+    return `<section class="page port"><header>${round('home', 'back', '홈으로')}<h2>달빛 항구</h2>${wallet(p)}</header>
+    <div class="scroll">${harborMap(p)}</div></section>`
   const title = name === 'settings' ? '설정' : nav[name]
   return `<section class="page"><header>${round('home', 'back', '홈으로')}<h2>${title}</h2>${name === 'settings' ? '' : wallet(p)}</header>
     <div class="scroll">${name === 'levels' ? stageMap(p) : name === 'missions' ? tasks(p) : name === 'hub' ? hub(p) : name === 'shop' ? store(p, tab) : settings(p)}</div></section>`
@@ -186,13 +247,14 @@ export function modal(title: string, content: string, allowClose = true) {
   return `<div class="shade"><section class="modal" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
     <h2>${title}</h2>${content}${allowClose ? btn('close', '닫기', 'wide') : ''}</section></div>`
 }
-export function instructions() {
+export function instructions(port = false) {
   return modal(
     '배송 방법',
     `<div class="legend">${symbols.map((s, i) => `<span>${badge(i)}${s}</span>`).join('')}</div>
     <div class="manual"><p><b>1. 줄을 눌러 소포 꺼내기</b><br>맨 위 소포가 트럭과 같은 기호면 바로 실려요. 3개씩 실어서 모든 트럭을 보내세요.</p>
     <p><b>2. 대기 칸 비워 두기</b><br>기호가 다르면 대기 칸을 써요. 알맞은 트럭이 오면 자동으로 옮겨 실어요.</p>
     <p><b>3. 뒤에 있는 소포까지 살피기</b><br>자물쇠에 적힌 만큼 트럭을 보내면 줄이 열려요. 유리잔 표시가 있는 소포는 대기할 수 없어요.</p>
+    ${port ? '<p><b>달빛 항구</b><br>부두마다 첫 배송을 마치면 도장을 받아요. 힌트와 되돌리기는 몇 번이든 무료예요. 임시 칸은 쓰지 않아요.</p>' : ''}
     <p><b>별 3개 받기</b><br>대기 칸에 보낼 때마다 1회로 세요. 임시 칸 없이 목표 이내면 별 3개, 목표보다 2회까지 더 쓰면 별 2개, 그 밖에는 별 1개예요. 임시 칸을 쓰면 최대 2개예요.</p></div>`,
   )
 }

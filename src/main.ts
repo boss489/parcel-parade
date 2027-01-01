@@ -1,3 +1,4 @@
+import { beginStop, checkpoint, finishStop, harbor } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
 import { parcel, truck } from './art.ts'
@@ -97,7 +98,19 @@ function go(to: Page) {
   render()
 }
 function refreshBoard() {
-  board = resolve(p.active, unlocked(p))
+  showBoard(board?.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p)))
+}
+function visitStop(key: string, restart = false) {
+  const stop = harbor.stops.find((s) => s.key === key)
+  if (!stop) return
+  const next = beginStop(p, harbor, stop, restart)
+  if (!next) return
+  toast.textContent = ''
+  commit()
+  showBoard(next)
+}
+function showBoard(next: Board | null) {
+  board = next
   if (!board) {
     go('home')
     say('이 판을 이어갈 수 없어요. 새 판을 시작하세요.')
@@ -172,7 +185,7 @@ function burst(x: number, y: number, count: number) {
   }
 }
 function tap(i: number) {
-  if (!board || !p.active) return
+  if (!board || won(board.level, board.state)) return
   const { level: l, state: s, run } = board
   const lane = act('lane:' + i)!
   const denied = blocked(l, s, i)
@@ -191,7 +204,7 @@ function tap(i: number) {
   const next = move(l, s, i)!
   const from = lane.querySelector('.parcel')!.getBoundingClientRect()
   const bays = [...app.querySelectorAll('.bay')].map((b) => b.getBoundingClientRect())
-  const target = $('.truck')!.getBoundingClientRect()
+  const target = $('.road .truck')!.getBoundingClientRect()
   const current = l.lanes[i][s.cursor[i]]
   const parked = next.parks > s.parks
   const departed = next.truck > s.truck
@@ -201,7 +214,7 @@ function tap(i: number) {
   board.state = next
   if (end) {
     const result = board
-    const reward = finish(p, run.key, rating(l, next))
+    const reward = board.stop ? finishStop(p, harbor, board) : finish(p, run.key, rating(l, next))
     dialog = win(result, reward)
   } else if (!solve(l, next)) dialog = loss(board, p)
   commit()
@@ -221,19 +234,22 @@ function tap(i: number) {
           delay += 45
         }
       })
-      const van = document.createElement('div')
-      van.className = 'fly'
-      van.style.cssText = `top:${target.y}px;left:${target.x}px;width:${target.width}px`
-      van.innerHTML = truck(l.order[s.truck], p.skin.truck, 3)
-      document.body.append(van)
-      van.animate(
-        [
-          { transform: 'translateY(0)' },
-          { transform: 'translateY(-3px)', offset: 0.28 },
-          { transform: 'translateX(150%)', opacity: 0 },
-        ],
-        { duration: 340, easing: 'ease-in' },
-      ).onfinish = () => van.remove()
+      for (let index = s.truck; index < next.truck; index++) {
+        const van = document.createElement('div')
+        van.className = 'fly'
+        van.style.cssText = `top:${target.y}px;left:${target.x}px;width:${target.width}px`
+        if (index > s.truck) van.style.opacity = '0'
+        van.innerHTML = truck(l.order[index], p.skin.truck, 3)
+        document.body.append(van)
+        van.animate(
+          [
+            { transform: 'translateY(0)', opacity: 1 },
+            { transform: 'translateY(-3px)', opacity: 1, offset: 0.28 },
+            { transform: 'translateX(150%)', opacity: 0 },
+          ],
+          { delay: (index - s.truck) * 300, duration: 340, easing: 'ease-in' },
+        ).onfinish = () => van.remove()
+      }
     }
   }
   render(true)
@@ -248,7 +264,7 @@ function tap(i: number) {
     easing: 'ease-out',
   })
   if (departed) {
-    $('.truck')!.animate([{ transform: 'translateX(-150%)' }, { transform: 'none' }], {
+    $('.road .truck')!.animate([{ transform: 'translateX(-150%)' }, { transform: 'none' }], {
       duration: 320,
       easing: 'ease-out',
     })
@@ -265,7 +281,7 @@ function tap(i: number) {
       ).onfinish = () => badge.remove()
     }
   } else {
-    const dest = parked ? app.querySelectorAll('.bay')[s.parked.length] : $('.truck')!
+    const dest = parked ? app.querySelectorAll('.bay')[s.parked.length] : $('.road .truck')!
     dest.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], {
       delay: 130,
       duration: 150,
@@ -275,7 +291,8 @@ function tap(i: number) {
 function useTool(tool: 'undo' | 'hint' | 'slot') {
   if (!board) return
   const { run, level, state } = board
-  if (!p.tools[tool]) {
+  if (board.stop && tool === 'slot') return
+  if (!board.stop && !p.tools[tool]) {
     say('도구가 없어요. 미션과 배송으로 모을 수 있어요.')
     return
   }
@@ -292,7 +309,7 @@ function useTool(tool: 'undo' | 'hint' | 'slot') {
     run.extra = 1
     delete run.tip
   }
-  consume(p, tool)
+  if (!board.stop) consume(p, tool)
   commit()
   refreshBoard()
 }
@@ -334,6 +351,7 @@ function handle(key: string) {
   const [id, arg] = key.split(':')
   switch (id) {
     case 'home':
+    case 'harbor':
     case 'levels':
     case 'missions':
     case 'shop':
@@ -347,6 +365,9 @@ function handle(key: string) {
     case 'daily':
       begin(today())
       return
+    case 'stop':
+      visitStop(arg)
+      return
     case 'level':
       begin(Number(arg))
       return
@@ -357,13 +378,14 @@ function handle(key: string) {
       begin(board!.level.id + 1, true)
       return
     case 'retry':
-      begin(board!.run.key, true)
+      if (board?.stop) visitStop(board.stop.key, true)
+      else begin(board!.run.key, true)
       return
     case 'restart':
       open(
         modal(
           '처음부터 할까요?',
-          `<p>이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.</p>${btn('retry', '다시 시작', 'primary wide')}`,
+          `<p>${board?.stop ? '이 부두만 다시 시작해요. 모은 도장과 별은 그대로예요.' : '이번 판만 다시 시작해요. 이미 쓴 도구는 돌아오지 않아요.'}</p>${btn('retry', '다시 시작', 'primary wide')}`,
         ),
       )
       return
@@ -371,7 +393,7 @@ function handle(key: string) {
       tap(Number(arg))
       return
     case 'help':
-      open(instructions())
+      open(instructions(!!board?.stop))
       return
     case 'undo':
     case 'hint':
@@ -477,12 +499,12 @@ function handle(key: string) {
       return
     case 'resave':
       commit()
-      if (board && p.active) refreshBoard()
+      if (board && !won(board.level, board.state)) refreshBoard()
       else open('')
       say(warning() ? '저장을 다시 시도했지만 실패했어요.' : '저장했어요.')
       return
     case 'close':
-      if (board && p.active) refreshBoard()
+      if (board && !won(board.level, board.state)) refreshBoard()
       else open('')
       return
   }
@@ -495,7 +517,13 @@ function actionFor(event: Event) {
   const button = (event.target as Element).closest<HTMLButtonElement>('button[data-act]')
   if (!button || button.disabled || button.closest('[inert]')) return
   const key = button.dataset.act!
-  if (key === 'start' || key === 'daily' || key.startsWith('level:') || key.startsWith('lane:'))
+  if (
+    key === 'start' ||
+    key === 'daily' ||
+    key.startsWith('level:') ||
+    key.startsWith('stop:') ||
+    key.startsWith('lane:')
+  )
     sound.unlock()
   return key
 }
@@ -507,7 +535,7 @@ app.addEventListener('click', (event) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (act('close')) handle('close')
-    else if (!dialog && route !== 'home') go('home')
+    else if (!dialog && route !== 'home') go(board?.stop ? 'harbor' : 'home')
   }
 })
 function resume() {

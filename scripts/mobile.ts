@@ -1,3 +1,4 @@
+import { playHarbor } from './harbor.ts'
 import { checkAudio } from './audio.ts'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -89,7 +90,7 @@ async function screen(name: string, targets: string[] = []) {
   }
 }
 
-const homeButtons = ['start', 'daily', 'levels', 'sound', 'settings', 'shop', 'hub', 'missions']
+const homeButtons = ['harbor', 'start', 'daily', 'levels', 'sound', 'settings', 'shop', 'hub', 'missions']
 const playButtons = ['lane:0', 'lane:1', 'lane:2', 'undo', 'hint', 'slot', 'restart', 'home', 'sound', 'help']
 type Profile = Omit<Progress, 'active'> & { active: Run | null }
 async function read(): Promise<Profile> {
@@ -396,18 +397,22 @@ async function toolsAndReset() {
 
 try {
   console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
-  await tutorial()
-  if (process.env.MOBILE_QUICK !== '1') {
-    await campaign()
-    await upgradesAndShop()
+  if (process.argv.includes('--harbor')) {
+    await playHarbor({ page, url, tap, read, screen, resize, complete })
+  } else {
+    await tutorial()
+    if (process.env.MOBILE_QUICK !== '1') {
+      await campaign()
+      await upgradesAndShop()
+    }
+    await rescue()
+    if (process.env.MOBILE_QUICK !== '1') {
+      await resize('phone')
+      await toolsAndReset()
+    }
+    await storageFault()
+    await checkAudio(page, tap, screen)
   }
-  await rescue()
-  if (process.env.MOBILE_QUICK !== '1') {
-    await resize('phone')
-    await toolsAndReset()
-  }
-  await storageFault()
-  await checkAudio(page, tap, screen)
   assert.deepEqual(errors, [])
   console.log(`✓ ${taps} touch actions, no page, console or HTTP errors`)
 } catch (error) {

@@ -1,3 +1,5 @@
+import { harbor } from './trips.ts'
+import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
 import { btn, modal, rewards, round, speaker } from './lobby.ts'
 import { blocked, solve, type Level, type State } from './puzzle.ts'
@@ -12,8 +14,9 @@ export const blockText = {
   full: '대기 칸이 꽉 찼어요. 트럭과 같은 기호를 찾아보세요.',
 }
 
-function tip({ state: s, level: l, run }: Board) {
+function tip({ state: s, level: l, run, stop }: Board) {
   if (run.tip !== undefined) return `힌트 · 왼쪽에서 ${run.tip + 1}번째 줄을 누르세요.`
+  if (stop) return stop.coach(s)
   if (l.id === 1) {
     if (!run.path.length) return '맨 위 하트 소포를 눌러 트럭에 실어 보세요.'
     if (s.truck === 0 && s.parked.length === 0) return `하트 ${3 - s.loaded}개를 더 실으면 트럭이 출발해요.`
@@ -64,7 +67,7 @@ function lane(l: Level, s: State, i: number) {
   }
 }
 export function floor(board: Board, p: Progress) {
-  const { run, level: l, state: s } = board
+  const { run, level: l, state: s, stop } = board
   const done = s.truck === l.order.length
   const current = done ? s.truck - 1 : s.truck
   const count = done ? 3 : s.loaded
@@ -73,8 +76,8 @@ export function floor(board: Board, p: Progress) {
   const rows = Math.max(...l.lanes.map((row) => row.length))
   const order = l.order.slice(s.truck + 1)
   const restored = run.path.length > 0
-  return `<section class="game ${done ? 'complete' : ''}">
-    <header>${round('home', 'back', '홈으로')}${speaker()}<h2>${label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
+  return `<section class="game ${stop ? 'port ' + stop.key : ''} ${done ? 'complete' : ''}">
+    <header>${stop ? round('harbor', 'back', '항구 지도로') : round('home', 'back', '홈으로')}${speaker()}<h2>${stop?.title ?? label(run.key)}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
       <div class="road">${truck(target, p.skin.truck, count)}<b>${current + 1} / ${l.order.length}대</b></div>
       <div class="cargo">
@@ -101,22 +104,39 @@ export function floor(board: Board, p: Progress) {
         )
       })
       .join('')}</div>
-    <div class="coach" role="status">${done ? '마지막 트럭이 출발했어요!' : tip(board)}</div>
-    <footer>${(['undo', 'hint', 'slot'] as const)
-      .map((k) =>
-        btn(
-          k,
-          `${icon(k)}${toolNames[k]}<b>${p.tools[k]}</b>`,
-          `tool ${p.tools[k] > 99 ? 'many' : ''}`,
-          `${toolNames[k]} ${p.tools[k]}개`,
-          k === 'undo' ? !restored : k === 'hint' ? run.tip !== undefined : !!s.extra,
-        ),
-      )
-      .join('')}</footer>
+    <div class="coach" role="status">${stop ? objective(stop.key, s, p.skin.truck) : ''}${done ? '마지막 트럭이 출발했어요!' : tip(board)}</div>
+    <footer>${
+      stop
+        ? `
+      ${btn('undo', icon('undo') + '되돌리기', 'tool', '무료로 한 수 되돌리기', !restored)}
+      ${btn('hint', icon('hint') + '무료 힌트', 'tool', '', run.tip !== undefined)}
+      ${btn('harbor', icon('levels') + '항구 지도', 'tool')}`
+        : (['undo', 'hint', 'slot'] as const)
+            .map((k) =>
+              btn(
+                k,
+                `${icon(k)}${toolNames[k]}<b>${p.tools[k]}</b>`,
+                `tool ${p.tools[k] > 99 ? 'many' : ''}`,
+                `${toolNames[k]} ${p.tools[k]}개`,
+                k === 'undo' ? !restored : k === 'hint' ? run.tip !== undefined : !!s.extra,
+              ),
+            )
+            .join('')
+    }</footer>
   </section>`
 }
 
-export function loss({ level: l, state: s }: Board, p: Progress) {
+export function loss({ level: l, state: s, stop }: Board, p: Progress) {
+  if (stop)
+    return modal(
+      '배송이 막혔어요',
+      `<div class="resultIcon">${icon('lock')}</div>
+    <p>${stop.title} · ${stop.coach(s)}</p>
+    ${btn('undo', icon('undo') + '무료로 한 수 되돌리기', 'primary wide')}
+    ${btn('retry', '무료로 다시 도전', 'wide')}
+    ${btn('harbor', '항구 지도로', 'plain wide')}`,
+      false,
+    )
   const rescue = !s.extra && p.tools.slot > 0 && solve(l, { ...s, extra: 1 })
   return modal(
     '배송이 막혔어요',
@@ -131,6 +151,22 @@ export function loss({ level: l, state: s }: Board, p: Progress) {
 }
 export function win(board: Board, r: Reward) {
   const { level: l, state: s, run } = board
+  if (board.stop) {
+    const stop = board.stop
+    const next = harbor.stops[harbor.stops.indexOf(stop) + 1]
+    const first = Object.keys(r).length > 0
+    return modal(
+      next ? stop.title + ' 성공!' : '달빛 항구 배송 완료!',
+      `<div class="stamp-prize">${stamp(stop.stamp, true)}
+        <div>${stars(rating(l, s))}<br>대기 ${s.parks}회 / 목표 ${l.par}회</div>
+      </div>
+      <p>${stop.result}</p>
+      <div class="bounty">${first ? stop.stamp + ' 도장 ' + rewards(r) : '이미 받은 도장이에요.'}</div>
+      ${next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn('harbor', '항구 도장 모아 보기', 'primary wide')}
+      <div class="pair">${btn('retry', '다시 도전')}${next ? btn('harbor', '항구 지도') : btn('home', '홈으로')}</div>`,
+      false,
+    )
+  }
   const more = typeof run.key === 'number' && run.key < 48
   return modal(
     l.id === 48 ? '전 노선 배송 완료!' : '배송 완료!',
@@ -140,6 +176,7 @@ export function win(board: Board, r: Reward) {
     <p>대기 ${s.parks}회 / 목표 ${l.par}회${s.extra ? ' · 임시 칸 사용' : ''}</p>
     <div class="bounty">${Object.keys(r).length ? rewards(r) : '오늘의 보상을 이미 받았어요.'}</div>
     ${more ? btn('next', `${icon('play')}다음 스테이지`, 'primary wide') : btn('levels', l.id === 48 ? '노선도에서 별 모으기' : '노선도로', 'primary wide')}
+    ${run.key === harbor.opensAfter ? btn('harbor', '달빛 항구 도전하기', 'wide aqua') : ''}
     <div class="pair">${btn('retry', '다시 도전')}${btn('home', '홈으로')}</div>`,
     false,
   )

@@ -94,7 +94,7 @@ const dailyBoards = [
   '304240 3 1200 5 A4200 24E02 33E 03440',
 ]
 
-function decode(line: string, id: number): Level {
+export function decode(line: string, id: number): Level {
   const [order, capacity, locks, par, ...lanes] = line.split(' ')
   const parcel = (code: string): Parcel => {
     const fragile = code >= 'A'
