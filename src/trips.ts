@@ -14,7 +14,7 @@ export type Stop = {
   reward: Reward
 }
 export type Trip = {
-  id: 'harbor' | 'island' | 'frost'
+  id: 'harbor' | 'island' | 'frost' | 'observatory'
   title: string
   place: string
   opensAfter: number
@@ -229,10 +229,71 @@ export const frost: Trip = {
   ],
 }
 
+// Optional expert boards use the same checkpoints, but their nine stars
+// never change the route total, recommendations or weekly pool.
+export const observatory: Trip = {
+  id: 'observatory',
+  title: '별빛 관측소',
+  place: '관측소',
+  opensAfter: 0,
+  stops: [
+    {
+      key: 'sky-lens',
+      title: '렌즈 공방',
+      stamp: '망원경',
+      mission: '첫 별 트럭에 1번 소포를 꼭 실어요.',
+      result: '렌즈를 끼우니 멀리 있는 별까지 보여요!',
+      coach: (s) => [
+        '눈꽃 하트 아래에 1번 소포가 있어요. 별 세 개를 다 싣기 전에 꺼내세요.',
+        '별을 대기시켜도 다음 트럭이 오면 바로 실려요.',
+        '유리 별 앞의 눈꽃 물방울은 언제 꺼내면 좋을까요?',
+        '다음은 마지막 잎사귀 트럭이에요.',
+        '남은 잎사귀를 모두 실어 주세요.',
+      ][s.truck],
+      level: decode('30312 2 0001 4 *0#1*1D 3330 20C 3112', -13),
+      reward: {},
+    },
+    {
+      key: 'sky-ring',
+      title: '고리 행성',
+      stamp: '행성',
+      mission: '두 번째 물방울 트럭에 4번 소포를 실어요.',
+      result: '고리 사이로 작은 위성이 지나가요!',
+      coach: (s) => [
+        '1번 줄의 유리 물방울까지 실으려면 눈꽃 번개를 언제 꺼내야 할까요?',
+        '별과 잎사귀 뒤에 번개가 하나씩 있어요.',
+        '4번 줄의 잎사귀 아래에 4번 소포가 있어요.',
+        '눈꽃 별 아래에도 물방울이 있어요. 4번 트럭의 빈자리를 세어 보세요.',
+        '유리 별을 실을 때까지 하트는 줄에 남겨 두세요.',
+        '마지막 하트 세 개를 실어 주세요.',
+      ][s.truck],
+      level: decode('142130 2 0010 4 #1*41B0 341D0 24*31 22#40', -14),
+      reward: {},
+    },
+    {
+      key: 'sky-comet',
+      title: '쌍둥이 혜성',
+      stamp: '혜성',
+      mission: '마지막 두 대를 한 수에 출발시켜요.',
+      result: '두 트럭이 남긴 빛이 혜성 꼬리처럼 길게 이어져요!',
+      coach: (s) => [
+        '첫 번개 트럭에 실을 소포를 고를 때 4번 줄도 살펴보세요.',
+        '2번 소포를 실으면 3번 줄을 열 수 있어요.',
+        '3번 줄의 유리 하트 앞에 눈꽃 잎사귀가 있어요.',
+        '다음 별 트럭은 5번이에요. 번호표를 찾아보세요.',
+        '마지막 별을 실을 때 번개 세 개가 대기 중이어야 해요.',
+      ][s.truck],
+      level: decode('430234 3 0020 8 4*3#143 40#2*43 0*2A2 23*4#5', -15),
+      reward: {},
+    },
+  ],
+}
+
 export const trips = [island, harbor, frost]
+export const allTrips = [...trips, observatory]
 
 export function tripFor(stop: Stop) {
-  return trips.find((trip) => trip.stops.includes(stop))!
+  return allTrips.find((trip) => trip.stops.includes(stop))!
 }
 
 export function best(p: Progress, stop: Stop) {

@@ -39,8 +39,11 @@ export function coldLoss(level: Level, s: State) {
     return `${cold.name} 소포는 ${cold.left}수 안에 실어야 하는데 지금 트럭에 ${3 - s.loaded}개가 더 필요해요. 냉장 소포를 더 늦게 꺼내 보세요.`
   // Check ordinary capacity separately before blaming a deadline.
   const ambient = { ...level, lanes: level.lanes.map((row) => row.map((q) => ({ ...q, cold: false }))) }
-  if (!solve(ambient, { ...s, chill: undefined }))
+  if (!solve(ambient, { ...s, chill: undefined })) {
+    if (level.lanes.some((row) => row.some((q) => q.ticket)))
+      return '이 순서로는 모든 소포를 실을 수 없어요. 번호표가 붙은 소포 앞에 무엇이 있는지 살펴보세요.'
     return '남은 소포를 모두 보내기에는 대기 칸이 모자라요. 다른 줄부터 꺼내 보세요.'
+  }
   const direct = directCount(level, s)
   if (cold && cold.left === 3 - s.loaded && direct < cold.left)
     return `${cold.left}수 안에 ${symbols[level.order[s.truck]]} ${cold.left}개가 필요하지만 바로 실을 수 있는 건 ${direct}개예요. 냉장 소포를 나중에 꺼내 보세요.`
@@ -54,9 +57,9 @@ export function missedTicket(l: Level, s: State) {
 }
 
 function deadEnd(l: Level, s: State) {
-  if (l.lanes.some((row) => row.some((q) => q.cold))) return coldLoss(l, s)
   const missed = missedTicket(l, s)
   if (missed) return `${missed.ticket}번 트럭이 번호표 소포를 두고 떠나요. 번호표부터 챙겨 보세요.`
+  if (l.lanes.some((row) => row.some((q) => q.cold))) return coldLoss(l, s)
   const need = 3 - s.loaded
   const direct = directCount(l, s)
   if (s.parked.length === l.capacity + s.extra && direct < need)

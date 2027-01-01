@@ -1,3 +1,4 @@
+import { skyStamps } from './observatory-art.ts'
 import { winterStamps } from './frost-art.ts'
 import type { State } from './puzzle.ts'
 import { landmarks } from './island-art.ts'
@@ -16,6 +17,7 @@ const tower = `
   <path d="M-13 -61 0 -70 13 -61Z" fill="${coral}"/>`
 
 const motifs: Record<string, string> = {
+  ...skyStamps,
   ...landmarks,
   ...winterStamps,
   구명환: `<circle r="17" fill="${cream}"/><circle r="12" fill="none" stroke="${coral}" stroke-width="9" stroke-dasharray="9.425 9.425" transform="rotate(-22.5)"/><circle r="7" fill="#60d9da"/>`,

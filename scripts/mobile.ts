@@ -1,3 +1,4 @@
+import { playObservatory } from './observatory.ts'
 import { playFrost } from './frost.ts'
 import { playRoutes } from './routes.ts'
 import { playWeekly } from './weekly.ts'
@@ -406,7 +407,9 @@ async function toolsAndReset() {
 
 try {
   console.log(`Chromium ${context.browser()?.version()}, screenshots: ${screenshots}`)
-  if (process.argv.includes('--frost')) {
+  if (process.argv.includes('--observatory')) {
+    await playObservatory({ page, url, tap, read, screen, resize, complete })
+  } else if (process.argv.includes('--frost')) {
     await playFrost({ page, url, tap, read, screen, resize, complete })
   } else if (process.argv.includes('--routes')) {
     await playRoutes({ page, url, tap, read, screen, resize, complete })

@@ -1,7 +1,7 @@
 import { atlas, personalBest, turningPoint, type Lesson } from './atlas.ts'
 import { beginWeekly, finishLeg, monday, weeklyBoard } from './weekly.ts'
 import { weeklyHelp, weeklyPage, weeklyResult } from './weekly-view.ts'
-import { beginStop, checkpoint, finishStop, tripFor, trips } from './trips.ts'
+import { beginStop, checkpoint, finishStop, tripFor, allTrips } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
 import './landscape.css'
@@ -162,7 +162,7 @@ function visitWeek(
   showBoard(next)
 }
 function visitStop(key: string, restart = false) {
-  const stop = trips.flatMap((t) => t.stops).find((s) => s.key === key)
+  const stop = allTrips.flatMap((t) => t.stops).find((s) => s.key === key)
   if (!stop) return
   const saved = p.stops?.[key]?.run
   const next = beginStop(p, tripFor(stop), stop, restart)
@@ -424,9 +424,10 @@ function receipt(r: Receipt) {
 function handle(key: string) {
   if (busy) return
   const [id, arg] = key.split(':')
-  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'frost', 'weekly'].includes(id))
+  if (route === 'levels' && !dialog && ['level', 'stop', 'recommend', 'island', 'harbor', 'frost', 'observatory', 'weekly'].includes(id))
     mapSource = key
   switch (id) {
+    case 'observatory':
     case 'frost':
     case 'harbor':
     case 'island':

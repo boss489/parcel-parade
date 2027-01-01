@@ -1429,10 +1429,10 @@ footer {
     pointer-events: auto;
   }
 }
-.screen:has(.harbor-ferry.complete) + .shade {
+.screen:has(.harbor-ferry.complete, .sky-comet.complete) + .shade {
   animation: arrival 0.16s ease-out 0.62s both;
 }
-.screen:has(.harbor-ferry.complete) + .shade .modal {
+.screen:has(.harbor-ferry.complete, .sky-comet.complete) + .shade .modal {
   animation-delay: 0.62s;
 }
 
@@ -1455,12 +1455,12 @@ footer {
 .archipelago {
   width: 100%;
 }
-:is(.island, .frost) .port-stop {
+:is(.island, .frost, .observatory) .port-stop {
   padding: 7px 3%;
   margin-top: 9px;
   gap: 3%;
 }
-:is(.island, .frost) .brief small {
+:is(.island, .frost, .observatory) .brief small {
   margin: 2px 0 4px;
 }
 :is(.island, .frost) .ticket .rewards {
@@ -1507,10 +1507,10 @@ footer {
     width: 1.1em;
     height: 1.1em;
   }
-  :is(.island, .frost) .brief small {
+  :is(.island, .frost, .observatory) .brief small {
     font-size: 13px;
   }
-  :is(.island, .frost) .ticket strong {
+  :is(.island, .frost, .observatory) .ticket strong {
     padding-inline: 5px;
   }
 }
@@ -1878,6 +1878,19 @@ footer {
   width: 1.65em;
   height: 1.65em;
 }
+.connections .specials .sky-entry {
+  grid-column: 1 / -1;
+  min-height: 46px;
+  flex-direction: row;
+  justify-content: space-evenly;
+  background: radial-gradient(#fff5 1px, transparent 1.5px) 0 0 / 41px 29px, linear-gradient(110deg, #25265c, #7442a7);
+}
+.observatory {
+  background: radial-gradient(#fff8 1px, transparent 2px) 0 0 / 41px 53px, linear-gradient(#21214e, #604593 48%, #f4ae97);
+}
+.observatory .coach {
+  background: #fff3d5;
+}
 .map-label {
   margin: 16px 0 9px;
   justify-content: space-between;
@@ -2059,6 +2072,13 @@ footer {
     height: 20px;
   }
 }
+@media (max-height: 610px) and (orientation: portrait) {
+  .atlas .scroll { padding-top: 8px; }
+  .connections { gap: 8px; }
+  .map-label { margin: 10px 0 6px; }
+  .panorama { padding-block: 5px; }
+  .map button { padding-block: 3px 5px; }
+}
 @media (max-height: 670px) {
   .modal .prize .stars {
     margin-top: 12px;
@@ -2118,7 +2138,7 @@ footer {
 .frost .road {
   background: linear-gradient(#305396, #48dcd1 44%, #edffff 44% 57%, var(--ink) 57% 60%, #426193 60%);
 }
-.frost .bay {
+.frost .bay, .observatory .bay {
   position: relative;
 }
 .bay:has(.remaining) {

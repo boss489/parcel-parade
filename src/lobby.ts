@@ -1,9 +1,10 @@
+import { nightSky } from './observatory-art.ts'
 import { warehouse } from './frost-art.ts'
 import { atlas, districts, type Destination } from './atlas.ts'
 import { skyline } from './route-art.ts'
 import { monday, total as weeklyTotal } from './weekly.ts'
 import { solve } from './puzzle.ts'
-import { available, best, checkpoint, frost, harbor, island, tripFor, type Stop, type Trip } from './trips.ts'
+import { available, best, checkpoint, allTrips, frost, harbor, island, observatory, tripFor, type Stop, type Trip } from './trips.ts'
 import { harborScene, stamp } from './harbor-art.ts'
 import { islandScene, points } from './island-art.ts'
 import { sound } from './sound.ts'
@@ -113,11 +114,18 @@ function tripMap(p: Progress, trip: Trip) {
   const locked = !available(p, trip, stops[0])
   const totalStars = stops.reduce((sum, s) => sum + best(p, s), 0)
   const perfect = totalStars === stops.length * 3
-  const scene = trip === frost ? warehouse(stops.map((s) => s.stamp), collected, perfect)
+  const expert = trip === observatory
+  const scene = expert ? nightSky(stops.map((s) => best(p, s)))
+    : trip === frost ? warehouse(stops.map((s) => s.stamp), collected, perfect)
     : trip === island
       ? islandChart(p, collected, perfect, locked)
       : harborScene(collected, p.skin.truck)
-  const status = trip === frost ? [
+  const status = expert ? [
+    '번호표와 냉장 소포를 함께 보내세요. 별 9개를 모으면 혜성이 나타나요.',
+    '망원경을 설치했어요. 이번에는 고리 행성을 찾아보세요.',
+    '고리 행성을 찾았어요! 이제 마지막 두 트럭을 함께 보내세요.',
+    perfect ? '별 9개를 다 모았어요! 망원경에 혜성이 잡혔어요.' : '도장 세 개를 모았어요! 놓친 별을 모아 혜성을 찾아보세요.',
+  ] : trip === frost ? [
     '눈꽃 소포를 대기시키면 다음 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.',
     '눈꽃마다 남은 수가 달라요. 대기 칸의 숫자를 보세요.',
     '소포를 꺼낼 때만 한 수씩 줄어요. 잠긴 줄을 눌러도 괜찮아요.',
@@ -152,19 +160,22 @@ function tripMap(p: Progress, trip: Trip) {
         else if (board)
           action = solve(stop.level, board.state) ? `이어하기 · ${board.run.path.length}수` : '막힌 판 보기'
         const label = `${i + 1}. ${stop.title}`
+        const goal = `목표 대기 ${stop.level.par}회`
+        const detail = score ? `${stop.stamp} 도장 획득, 별 ${score}개`
+          : expert ? goal : `첫 보상 ${stop.reward.coins}코인` + (stop.reward.gems ? `, 보석 ${stop.reward.gems}개` : '')
         return btn(
           'stop:' + stop.key,
           `${stamp(stop.stamp, !!score)}
         <span class="brief"><b>${label}</b><small>${stop.mission}</small>
-          <span class="ticket">${score ? stars(score) : rewards(stop.reward)}<strong>${open ? '' : icon('lock')}${action}</strong></span>
+          <span class="ticket">${score ? stars(score) : expert ? goal : rewards(stop.reward)}<strong>${open ? '' : icon('lock')}${action}</strong></span>
         </span>`,
           'port-stop' + (open && !score ? ' current' : ''),
-          `${label}. ${stop.mission} ${score ? stop.stamp + ' 도장 획득, 별 ' + score + '개' : '첫 보상 ' + stop.reward.coins + '코인' + (stop.reward.gems ? ', 보석 ' + stop.reward.gems + '개' : '')}. ${action}`,
+          `${label}. ${stop.mission} ${detail}. ${action}`,
           !open,
         )
       })
       .join('')}
-    <p class="note">힌트와 되돌리기는 무료예요. ${trip === harbor ? '부두' : trip.place}마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.</p>
+    <p class="note">힌트와 되돌리기는 무료예요. ${expert ? '판마다 따로 저장해요. 도장과 별만 모으며 노선도 별점은 그대로예요.' : (trip === harbor ? '부두' : trip.place) + '마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.'}</p>
   </div>`
 }
 
@@ -198,6 +209,9 @@ function reviewRow(place: Destination) {
 
 function stageMap(p: Progress, reviewing: boolean) {
   const { campaign, cleared, count, stars, next, review } = atlas(p)
+  const skyStars = observatory.stops.reduce((sum, s) => sum + best(p, s), 0)
+  const skyAction = observatory.stops.some((s) => checkpoint(p, s)) ? '이어하기'
+    : observatory.stops.every((s) => best(p, s)) ? '다시 도전' : '무료 3판'
   const filter = reviewing && review.length > 0
   const launch = next
     ? `<span><small>${next.route}</small><b>${next.name}</b></span><strong>${next.resume ? '이어하기' : next.score ? '별 모으기' : '다음 배송'}</strong>`
@@ -210,7 +224,9 @@ function stageMap(p: Progress, reviewing: boolean) {
     <div class="scroll">
       ${filter ? '' : `<div class="connections">
         ${btn('recommend', icon('play') + launch, 'primary recommend')}
-        <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${tripEntry(p, frost)}${weeklyEntry(p)}</div>
+        <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${tripEntry(p, frost)}${weeklyEntry(p)}
+          ${btn('observatory', `<span>${stamp('혜성', skyStars === 9)}별빛 관측소</span><small>고급 · ${skyAction} · 별 ${skyStars}/9</small>`, 'port-entry sky-entry')}
+        </div>
       </div>`}
       <div class="map-label"><h3>${filter ? '놓친 별 ' + review.reduce((n, d) => n + 3 - d.score, 0) + '개' : '기본 노선'}</h3>${toggle}</div>
       ${filter ? `<p>내 최고 별점이에요. 임시 칸 없이 대기 목표를 맞추면 별 3개를 받아요.</p>${review.map(reviewRow).join('')}`
@@ -318,8 +334,8 @@ export function page(
   fromMap: boolean,
 ) {
   if (name === 'levels') return stageMap(p, reviewing)
-  if (name === 'harbor' || name === 'island' || name === 'frost') {
-    const trip = name === 'island' ? island : name === 'frost' ? frost : harbor
+  if (name !== 'settings' && name !== 'missions' && name !== 'shop' && name !== 'hub') {
+    const trip = allTrips.find((t) => t.id === name)!
     return `<section class="page port ${name}"><header>${fromMap ? round('levels', 'back', '노선도로') : round('home', 'back', '홈으로')}<h2>${trip.title}</h2>${wallet(p)}</header>
     <div class="scroll">${tripMap(p, trip)}</div></section>`
   }
@@ -345,6 +361,16 @@ export function instructions(stop?: Stop) {
         <p>소포를 하나 꺼낼 때마다 한 수가 줄어요. 생각하는 시간이나 막힌 줄을 누른 횟수는 세지 않아요.</p>
         <p><b>한 수가 남았다면</b><br>이번 수에 트럭이 와서 자동으로 실려도 성공이에요. 두 대가 연달아 떠나도 한 수예요.</p>
         <p>대기 목표를 지키면 별 3개예요. 힌트와 되돌리기는 무료예요. 되돌리면 남은 수도 돌아와요.</p>
+      </div>`,
+    )
+  if (trip === observatory)
+    return modal(
+      '별빛 관측소 배송 방법',
+      `<div class="manual island-guide">
+        <p>맨 위 소포를 눌러 같은 기호 세 개를 실으면 트럭이 떠나요. 다른 기호는 대기 칸에 뒀다가 자동으로 실어요.</p>
+        <p class="ticket-rule">${parcel(3, 0, { ticket: 1 })}<b>노란 번호표</b><br>같은 번호의 트럭에만 실어요. 기호가 같아도 다음 트럭으로 미룰 수 없어요.</p>
+        <p class="ticket-rule">${parcel(0, 0, { cold: true })}<b>눈꽃 소포</b><br>대기시킨 뒤 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.</p>
+        <p>유리는 바로 실어야 해요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요. 대기 목표를 지키면 별 3개예요.</p>
       </div>`,
     )
   if (trip === island)
@@ -383,7 +409,7 @@ export function checkout(id: string) {
 export function offlineDialog() {
   return modal(
     '오프라인 플레이',
-    `<p>배송지 60곳과 오늘의 배송, 주간 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
+    `<p>배송지 60곳과 별빛 관측소, 오늘의 배송, 주간 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
     <p id="offline-status" role="status"></p>
     ${btn('download', '오프라인 파일 받기', 'primary wide')}
     <p>홈 화면에 추가하려면 브라우저의 메뉴나 공유 버튼을 누르세요. 앱과 브라우저의 기록은 따로 저장될 수 있어요.</p>

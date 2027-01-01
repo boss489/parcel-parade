@@ -1,7 +1,7 @@
 import { blockText, coldLoss, missedTicket, practice, soonest } from './practice.ts'
 import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
-import { frost, island, tripFor, trips } from './trips.ts'
+import { frost, island, observatory, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, stars, symbols, truck } from './art.ts'
 import { btn, modal, resultModal, rewards, round, speaker } from './lobby.ts'
@@ -148,7 +148,7 @@ function coach(board: Board, p: Progress, { guideHidden: hidden, lesson }: Guida
 export function floor(board: Board, p: Progress, guidance: Guidance) {
   const { run, level: l, state: s, stop, dispatch } = board
   const trip = stop && tripFor(stop)
-  const numbered = dispatch ? l.lanes.some((row) => row.some((q) => q.ticket)) : trip === island
+  const numbered = l.lanes.some((row) => row.some((q) => q.ticket))
   const done = s.truck === l.order.length
   const current = done ? s.truck - 1 : s.truck
   const count = done ? 3 : s.loaded
@@ -168,14 +168,14 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
     : trip && guidance.reviewing ? round('levels', 'back', '노선도로')
     : trip ? round(trip.id, 'back', trip.place + ' 지도로') : round('home', 'back', '홈으로')
   const title = dispatch ? `주간 ${dispatch.scores.length + 1} / 3` : stop?.title ?? (typeof run.key === 'number' ? run.key + '단계' : label(run.key))
-  const theme = dispatch ? 'weekly' + (numbered ? ' numbered' : '') : trip ? 'port ' + trip.id + ' ' + stop?.key : ''
+  const theme = dispatch ? 'weekly' : trip ? 'port ' + trip.id + ' ' + stop?.key : ''
   const heading = trip || dispatch ? title : btn('levels', icon('levels') + title, 'map-link', title + ' · 노선도 열기')
   const tail = !dispatch && !done ? solve(l, s) : null
   const possible = rating(l, { ...s, parks: s.parks + (tail?.parks ?? 0) })
   const goals = dispatch
     ? `<b>대기 ${s.parks}/${l.par}</b><b>줄 변경 ${laneChanges(run.path)}/${dispatch.leg.target}</b>`
     : `<span class="potential">최대 ${stars(possible)}</span><b>목표 ${l.par}회</b>`
-  return `<section class="game ${theme} ${done ? 'complete' : ''}">
+  return `<section class="game ${theme}${numbered ? ' numbered' : ''} ${done ? 'complete' : ''}">
     <header>${back}${speaker()}<h2>${heading}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
       <div class="road">${truck(target, p.skin.truck, count)}<b>${truckLabel}</b></div>
@@ -232,8 +232,9 @@ export function loss({ level: l, state: s, stop, dispatch }: Board, p: Progress)
   if (stop) {
     const trip = tripFor(stop)
     const missed = missedTicket(l, s)
-    const reason = trip === frost ? coldLoss(l, s) : missed
+    const reason = missed
       ? `${missed.ticket}번 소포를 남겨 두고 트럭이 떠났어요. 번호표가 붙은 소포를 먼저 실어 보세요.`
+      : trip === frost || trip === observatory ? coldLoss(l, s)
       : trip === island && s.parked.length === l.capacity
         ? '대기 칸이 꽉 찼어요. 한 수 되돌려서 다른 줄을 골라 보세요.'
         : stop.coach(s)
@@ -274,7 +275,7 @@ export function win(board: Board, r: Reward, previous: number, reviewing: boolea
     const stop = board.stop
     const trip = tripFor(stop)
     const next = trip.stops[trip.stops.indexOf(stop) + 1]
-    const first = Object.keys(r).length > 0
+    const prize = previous ? '이미 받은 도장이에요.' : stop.stamp + ' 도장' + (trip === observatory ? '' : rewards(r))
     return resultModal(
       next ? stop.title + ' 성공!' : trip.title + ' 배송 완료!',
       `<div class="stamp-prize">${stamp(stop.stamp, true)}
@@ -282,7 +283,7 @@ export function win(board: Board, r: Reward, previous: number, reviewing: boolea
       </div>
       ${previous ? '' : `<p>${stop.result}</p>`}
       ${comparison(board, previous, lesson)}`,
-      `<div class="bounty">${first ? stop.stamp + ' 도장 ' + rewards(r) : '이미 받은 도장이에요.'}</div>
+      `<div class="bounty">${prize}</div>
       ${reviewing ? reviewLink : next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn(trip.id, trip.place + ' 도장 모아 보기', 'primary wide')}
       <div class="pair">${btn('retry', '다시 도전')}${next ? btn(trip.id, trip.place + ' 지도') : btn('home', '홈으로')}</div>`,
     )
