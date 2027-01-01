@@ -1,0 +1,16 @@
+{
+  "id": "/parcel-parade/",
+  "name": "PARCEL PARADE · 소포 행진곡",
+  "short_name": "소포 행진곡",
+  "description": "소포를 싣고 56곳을 여행하세요. 오늘의 배송은 매일 바뀌어요.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#82daf7",
+  "theme_color": "#182e49",
+  "icons": [
+    { "src": "parcel-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "parcel-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ]
+}

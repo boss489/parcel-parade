@@ -1571,3 +1571,29 @@ footer {
     margin-top: 9px;
   }
 }
+
+.offline-link {
+  margin-left: auto;
+  font-size: 14px;
+  background: var(--cream);
+}
+#offline-status {
+  background: var(--pale);
+  border-radius: 12px;
+  padding: 8px;
+  font-weight: 800;
+}
+[data-act='removeFiles'][hidden] {
+  display: none;
+}
+.home [data-badge]:not([data-badge=''])::after {
+  content: attr(data-badge);
+  position: absolute;
+  bottom: -8px;
+  padding: 2px 5px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--gold);
+  font-size: 11px;
+}

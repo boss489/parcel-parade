@@ -22,7 +22,8 @@ import {
   type AdProvider,
 } from './progress.ts'
 import { label, rating, resolve, today, type Board, type Run } from './run.ts'
-import { btn, lobby, instructions, checkout, modal, page, type Tab, type Page } from './lobby.ts'
+import { checkFiles, initOffline, manageFiles, paintOffline } from './offline.ts'
+import { btn, lobby, offlineDialog, instructions, checkout, modal, page, type Tab, type Page } from './lobby.ts'
 import { blockText, floor, loss, win } from './floor.ts'
 
 const app = document.querySelector<HTMLElement>('#app')!
@@ -78,6 +79,8 @@ function render(keep = false) {
   const error = warning()
   const banner = error ? btn('storage', '저장 중단 · 자세히 보기', 'warning', error) : ''
   app.innerHTML = `<div class="screen" ${dialog ? 'inert' : ''}>${banner}${html}</div>${dialog}`
+  if (route === 'home' || route === 'settings') paintOffline()
+  syncBackButton()
   const area = $('.scroll')
   if (area && scroll) area.scrollTop = scroll
   if (dialog) $('.modal')?.focus({ preventScroll: true })
@@ -90,12 +93,14 @@ function open(text: string) {
   render(true)
 }
 function go(to: Page) {
+  const previous = board?.stop ? tripFor(board.stop).id : route
   route = to
   dialog = ''
   board = null
   if (to === 'shop') tab = 'tools'
   toast.textContent = ''
   render()
+  if (to === 'home') act(previous === 'game' ? 'start' : previous)?.focus({ preventScroll: true })
 }
 function refreshBoard() {
   showBoard(board?.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p)))
@@ -103,10 +108,11 @@ function refreshBoard() {
 function visitStop(key: string, restart = false) {
   const stop = trips.flatMap((t) => t.stops).find((s) => s.key === key)
   if (!stop) return
+  const saved = p.stops?.[key]?.run
   const next = beginStop(p, tripFor(stop), stop, restart)
   if (!next) return
   toast.textContent = ''
-  commit()
+  if (next.run !== saved) commit()
   showBoard(next)
 }
 function showBoard(next: Board | null) {
@@ -466,6 +472,25 @@ function handle(key: string) {
       p.settings[id] = !p.settings[id]
       if (id === 'haptics') vibrate(28)
       break
+    case 'offline':
+      checkFiles()
+      open(offlineDialog())
+      return
+    case 'download': {
+      const panel = $('#offline-status')
+      void manageFiles('download', () => route === 'settings' && panel === $('#offline-status') && !warning())
+      return
+    }
+    case 'removeFiles':
+      open(modal(
+        '오프라인 파일을 지울까요?',
+        `<p>다음에 게임을 열려면 인터넷에 연결해야 해요. 진행 기록과 설정은 그대로 남아요.</p>${btn('confirmRemove', '파일만 삭제', 'danger wide')}`,
+      ))
+      return
+    case 'confirmRemove':
+      open(offlineDialog())
+      void manageFiles('remove')
+      return
     case 'reset':
       open(
         modal(
@@ -506,6 +531,11 @@ function handle(key: string) {
       say(warning() ? '저장을 다시 시도했지만 실패했어요.' : '저장했어요.')
       return
     case 'close':
+      if ($('#offline-status') || act('confirmRemove')) {
+        open('')
+        act('offline')?.focus()
+        return
+      }
       if (board && !won(board.level, board.state)) refreshBoard()
       else open('')
       return
@@ -535,11 +565,33 @@ app.addEventListener('click', (event) => {
   const key = actionFor(event)
   if (key) handle(key)
 })
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (act('close')) handle('close')
-    else if (!dialog && route !== 'home') go(board?.stop ? tripFor(board.stop).id : 'home')
+// Use the platform close request where supported (including Android Back).
+// Home owns no watcher and doesn't add history entries that trap the user.
+type Watcher = EventTarget & { destroy(): void }
+const CloseRequest = (window as Window & { CloseWatcher?: new () => Watcher }).CloseWatcher
+let watcher: Watcher | undefined
+function back() {
+  if (busy) return
+  if (act('close')) handle('close')
+  else if (dialog && !board) open('')
+  else if (route !== 'home') go(board?.stop ? tripFor(board.stop).id : 'home')
+}
+function syncBackButton() {
+  if (route === 'home' && !dialog) {
+    watcher?.destroy()
+    watcher = undefined
+  } else if (CloseRequest && !watcher) {
+    watcher = new CloseRequest()
+    watcher.addEventListener('close', () => {
+      watcher = undefined
+      back()
+    })
   }
+}
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !watcher) back()
+  if (!board || dialog || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+  if (/^[1-4]$/.test(event.key)) act('lane:' + (Number(event.key) - 1))?.click()
 })
 function resume() {
   sound.sync()
@@ -561,11 +613,21 @@ window.addEventListener('storage', (event) => {
     return
   }
   if (event.key && !event.key.startsWith('parcel-parade:')) return
-  if (status === 'unavailable' || busy) return
+  if (status === 'unavailable' || saveIssue(p) || busy) return
   const other = load()
   if (other.status === 'ok' || other.status === 'new') {
     p = other.progress
     status = other.status
+    // A different trip or daily checkpoint can change without closing this board.
+    // Rebind to the newly loaded run so the next tap saves both tabs' progress.
+    if (board && !dialog) {
+      const next = board.stop ? checkpoint(p, board.stop) : resolve(p.active, unlocked(p))
+      if (next && JSON.stringify(next.run) === JSON.stringify(board.run)) {
+        board = next
+        render(true)
+        return
+      }
+    }
     go('home')
     say('다른 탭에서 변경한 기록을 불러왔어요.')
   }
@@ -578,3 +640,4 @@ if (status === 'recovered') {
 if (p.active && !resolve(p.active, unlocked(p)))
   say('진행 중이던 판을 읽지 못했어요. 별과 재화는 유지됩니다.')
 render()
+initOffline()

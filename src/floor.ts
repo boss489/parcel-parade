@@ -98,7 +98,7 @@ export function floor(board: Board, p: Progress) {
       ${Array.from({ length: cap }, (_, i) => `<span class="bay ${i >= l.capacity ? 'extra' : ''}" role="img" aria-label="${i + 1}번 대기 칸 ${i < s.parked.length ? symbols[s.parked[i]] : '비었음'}">${i < s.parked.length ? parcel(s.parked[i], p.skin.box) : 'P'}</span>`).join('')}</span>
       <div class="par">${stars(rating(l, s))}<b>목표 ${l.par}회</b></div>
     </div>
-    <div class="belts" style="--rows:${rows}">${l.lanes
+    <div class="belts" role="group" aria-label="컨베이어 · 숫자 키 1부터 ${l.lanes.length}까지로 선택" style="--rows:${rows}">${l.lanes
       .map((_, i) => {
         const { list, aria, caption, style } = lane(l, s, i)
         return btn(

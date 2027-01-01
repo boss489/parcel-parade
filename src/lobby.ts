@@ -53,6 +53,7 @@ function tripEntry(p: Progress, trip: Trip) {
     id,
     `<span>${stamp(stops.at(-1)!.stamp, collected === stops.length)}${title}</span><small>${status}</small>`,
     'port-entry ' + id + '-entry',
+    `${title}, ${status}`,
   )
 }
 
@@ -275,7 +276,7 @@ export function page(p: Progress, name: Exclude<Page, 'game' | 'home'>, tab: Tab
     <div class="scroll">${tripMap(p, trip)}</div></section>`
   }
   const title = name === 'settings' ? '설정' : nav[name]
-  return `<section class="page"><header>${round('home', 'back', '홈으로')}<h2>${title}</h2>${name === 'settings' ? '' : wallet(p)}</header>
+  return `<section class="page"><header>${round('home', 'back', '홈으로')}<h2>${title}</h2>${name === 'settings' ? btn('offline', '오프라인 플레이', 'offline-link') : wallet(p)}</header>
     <div class="scroll">${name === 'levels' ? stageMap(p) : name === 'missions' ? tasks(p) : name === 'hub' ? hub(p) : name === 'shop' ? store(p, tab) : settings(p)}</div></section>`
 }
 export function modal(title: string, content: string, allowClose = true) {
@@ -314,5 +315,16 @@ export function checkout(id: string) {
     <p>실제 결제나 광고 재생은 없습니다.<br>모의 거래 결과를 고르세요.</p>
     ${btn('outcome:success', '성공', 'primary wide')}<div class="pair">${btn('outcome:fail', '실패')}${btn('outcome:cancel', '취소')}</div>`,
     false,
+  )
+}
+
+export function offlineDialog() {
+  return modal(
+    '오프라인 플레이',
+    `<p>배송지 56곳과 오늘의 배송, 배경 음악과 효과음을 함께 받아요. (약 0.6MB)</p>
+    <p id="offline-status" role="status"></p>
+    ${btn('download', '오프라인 파일 받기', 'primary wide')}
+    <p>홈 화면에 추가하려면 브라우저의 메뉴나 공유 버튼을 누르세요. 앱과 브라우저의 기록은 따로 저장될 수 있어요.</p>
+    ${btn('removeFiles', '오프라인 파일 삭제', 'plain wide')}`,
   )
 }

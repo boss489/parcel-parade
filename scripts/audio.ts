@@ -19,7 +19,7 @@ declare global {
 }
 
 // Observe the real graph in the disposable browser. Do not replace decoding or playback.
-function observeAudio() {
+export function observeAudio() {
   const probe: Probe = { peak: 0, loops: 0, seam: 0, voices: 0, clips: [] }
   window.audioProbe = probe
   const decode = AudioContext.prototype.decodeAudioData
