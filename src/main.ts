@@ -1,7 +1,7 @@
 import { atlas, personalBest, turningPoint, type Lesson } from './atlas.ts'
 import { beginWeekly, finishLeg, monday, weeklyBoard } from './weekly.ts'
 import { weeklyHelp, weeklyPage, weeklyResult } from './weekly-view.ts'
-import { beginStop, checkpoint, finishStop, isMaster, tripFor, allTrips } from './trips.ts'
+import { beginStop, checkpoint, finishStop, isMaster, markAssisted, tripFor, allTrips } from './trips.ts'
 import { sound } from './sound.ts'
 import './style.css'
 import './landscape.css'
@@ -379,15 +379,18 @@ function useTool(tool: 'undo' | 'hint' | 'slot') {
   }
   if (tool === 'undo') {
     if (!run.path.length) return
+    markAssisted(board)
     run.path.pop()
     delete run.tip
   } else if (tool === 'hint') {
     const best = solve(level, state, board.dispatch ? { last: run.path.at(-1) } : undefined)
     if (!best && isMaster(board.stop)) {
+      if (markAssisted(board)) commit()
       open(loss(board, p))
       return
     }
     if (!best || run.tip !== undefined) return
+    markAssisted(board)
     if (board.dispatch) board.dispatch.attempt.assisted = true
     run.tip = best.path[0]
   } else {
@@ -533,7 +536,10 @@ function handle(key: string) {
     case 'try': {
       if (!board || board.dispatch) return
       const panel = practiceDialog(board, p.skin.box, id === 'try' ? Number(arg) : undefined)
-      if (panel) open(panel)
+      if (panel) {
+        if (markAssisted(board)) commit()
+        open(panel)
+      }
       if (id === 'try') act(key)?.focus({ preventScroll: true })
       return
     }

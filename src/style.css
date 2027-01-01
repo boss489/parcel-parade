@@ -2431,6 +2431,17 @@ footer {
   background: radial-gradient(#a1e8cd45 1px, transparent 2px) 0 0 / 24px 24px, linear-gradient(#18364e, #28715b 65%, #b3d8b3);
 }
 .master .coach { background: #e9f7d6; }
+.master-summary { gap: 4px; font-size: clamp(12px, 3.5vw, 15px); white-space: nowrap; }
+.master-summary .master-medals {
+  padding: 4px 7px; border-radius: 8px;
+  color: #704604; background: #fff0c7;
+}
+.master-summary .token { gap: 2px; }
+.master-badge { color: #8f5600; font-size: 1em; }
+.master-run { font-size: 11px; white-space: nowrap; color: #586070; font-weight: 750; }
+.master-run.eligible { color: #765006; background: #fff0a8; border-radius: 6px; padding: 1px 4px; }
+.master-result { padding: 5px 8px; border-radius: 8px; background: #e7edf5; font-weight: 700; font-size: 13px; }
+.master-result.earned { background: #fff0b3; color: #6f4503; }
 .maze-map { display: block; width: 100%; }
 
 /* Keep the complete first campaign district visible on small portrait phones. */

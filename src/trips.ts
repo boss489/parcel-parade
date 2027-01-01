@@ -344,6 +344,26 @@ export function best(p: Progress, stop: Stop) {
   return p.stops?.[stop.key]?.best ?? 0
 }
 
+export function mastered(p: Progress, stop: Stop) {
+  return isMaster(stop) && p.stops?.[stop.key]?.mastered === true
+}
+export function masteryCount(p: Progress) {
+  return master.stops.filter((s) => mastered(p, s)).length
+}
+// Only runs explicitly started by this version can earn the medal. Old runs
+// remain playable, but we cannot know which planning aids were used earlier.
+export function cleanMaster(board: Board) {
+  return isMaster(board.stop) && board.run.masterClean === true && board.run.tip === undefined && !board.run.extra
+}
+export function markAssisted(board: Board) {
+  if (!isMaster(board.stop) || board.run.masterClean !== true) return false
+  delete board.run.masterClean
+  return true
+}
+export function masterPerfect(board: Board, end = board.state) {
+  return cleanMaster(board) && won(board.level, end) && end.parks === board.level.par
+}
+
 export function available(p: Progress, trip: Trip, stop: Stop) {
   const i = trip.stops.indexOf(stop)
   return (
@@ -363,7 +383,11 @@ export function beginStop(p: Progress, trip: Trip, stop: Stop, restart = false) 
   const saved = !restart && checkpoint(p, stop)
   if (saved) return saved
   p.stops ??= {}
-  p.stops[stop.key] = { best: best(p, stop), run: { key: stop.key, path: [], extra: 0 } }
+  p.stops[stop.key] = {
+    best: best(p, stop),
+    ...(mastered(p, stop) ? { mastered: true as const } : {}),
+    run: { key: stop.key, path: [], extra: 0, ...(isMaster(stop) ? { masterClean: true as const } : {}) },
+  }
   return checkpoint(p, stop)
 }
 
@@ -377,6 +401,7 @@ export function finishStop(p: Progress, trip: Trip, board: Board): Reward {
   // The best score itself is the stamp. Commit it together with the payout.
   const reward = record.best ? {} : stop.reward
   record.best = Math.max(record.best, rating(stop.level, end))
+  if (masterPerfect(board, end)) record.mastered = true
   delete record.run
   grant(p, reward)
   return reward

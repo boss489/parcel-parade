@@ -5,7 +5,7 @@ import { atlas, districts, type Destination } from './atlas.ts'
 import { skyline } from './route-art.ts'
 import { monday, total as weeklyTotal } from './weekly.ts'
 import { masterFailed, solve } from './puzzle.ts'
-import { available, best, checkpoint, allTrips, frost, harbor, isExpert, island, master, observatory, tripFor, type Stop, type Trip } from './trips.ts'
+import { available, best, checkpoint, masteryCount, mastered, allTrips, frost, harbor, isExpert, island, master, observatory, tripFor, type Stop, type Trip } from './trips.ts'
 import { harborScene, stamp } from './harbor-art.ts'
 import { islandScene, points } from './island-art.ts'
 import { sound } from './sound.ts'
@@ -115,6 +115,7 @@ function tripMap(p: Progress, trip: Trip) {
   const locked = !available(p, trip, stops[0])
   const totalStars = stops.reduce((sum, s) => sum + best(p, s), 0)
   const perfect = totalStars === stops.length * 3
+  const medals = trip === master ? masteryCount(p) : 0
   const expert = isExpert(trip)
   const scene = trip === master ? labyrinth(stops.map((s) => best(p, s)))
     : expert ? nightSky(stops.map((s) => best(p, s)))
@@ -123,12 +124,12 @@ function tripMap(p: Progress, trip: Trip) {
       ? islandChart(p, collected, perfect, locked)
       : harborScene(collected, p.skin.truck)
   const status = trip === master ? [
-    '마스터 · 자동 정답 예고 없이 직접 순서를 계획하세요. 힌트는 언제든 무료예요.',
+    '자동 정답 예고 없이 직접 계획하세요. 도구 없이 목표 대기를 맞추면 무도구 메달!',
     '첫 분류기를 통과했어요. 이번에는 번호표 두 장을 잊지 마세요.',
     '두 문이 열렸어요. 중앙 관제실에서 심층 구역의 길을 찾으세요.',
     '심층 구역은 대기 칸이 둘뿐이에요. 잠긴 줄이 언제 열리는지 계획해요.',
     '마지막 역류 냉동선이에요. 기호가 맞아도 아래에 있는 소포까지 생각하세요.',
-    perfect ? `별 ${stops.length * 3}개 완성! 미궁의 모든 노선에 불이 켜졌어요.` : '미궁을 통과했어요. 놓친 별에 다시 도전하세요.',
+    perfect ? `별 ${stops.length * 3}개 완성! ${medals === stops.length ? "무도구 메달까지 모두 정복했어요!" : "무도구 메달에도 도전해 보세요."}` : '미궁을 통과했어요. 놓친 별에 다시 도전하세요.',
   ] : expert ? [
     '번호표와 냉장 소포를 함께 보내세요. 별 9개를 모으면 혜성이 나타나요.',
     '망원경을 설치했어요. 이번에는 고리 행성을 찾아보세요.',
@@ -157,7 +158,8 @@ function tripMap(p: Progress, trip: Trip) {
     <div class="postcard">${scene}
       <p role="status">${status[collected]}</p>
     </div>
-    <div class="summary">${trip.place} 도장 ${collected} / ${stops.length}<span>${token('star', totalStars)} / ${stops.length * 3}</span></div>
+    <div class="summary${trip === master ? ' master-summary' : ''}">${trip.place} 도장 ${collected} / ${stops.length}<span>${token('star', totalStars)} / ${stops.length * 3}</span>
+      ${trip === master ? `<b class="master-medals" aria-label="무도구 메달 ${medals}/${stops.length}">메달 ${medals}/${stops.length}</b>` : ''}</div>
     ${locked ? btn('levels', `${icon('lock')}스테이지 ${opensAfter}까지 완료하기`, 'primary wide') : ''}
     ${stops
       .map((stop, i) => {
@@ -175,16 +177,16 @@ function tripMap(p: Progress, trip: Trip) {
         return btn(
           'stop:' + stop.key,
           `${stamp(stop.stamp, !!score)}
-        <span class="brief"><b>${label}</b><small>${stop.mission}</small>
+        <span class="brief"><b>${label}${mastered(p, stop) ? ' <span class="master-badge" aria-label="무도구 메달 획득">★</span>' : ''}</b><small>${stop.mission}</small>
           <span class="ticket">${score ? stars(score) : expert ? goal : rewards(stop.reward)}<strong>${open ? '' : icon('lock')}${action}</strong></span>
         </span>`,
           'port-stop' + (open && !score ? ' current' : ''),
-          `${label}. ${stop.mission} ${detail}. ${action}`,
+          `${label}. ${stop.mission} ${detail}. ${mastered(p, stop) ? "무도구 메달 획득. " : ""}${action}`,
           !open,
         )
       })
       .join('')}
-    <p class="note">힌트와 되돌리기는 무료예요. ${expert ? '판마다 따로 저장해요. 도장과 별만 모으며 노선도 별점은 그대로예요.' : (trip === harbor ? '부두' : trip.place) + '마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.'}</p>
+    <p class="note">${trip === master ? '무도구 메달: 힌트·되돌리기·한 수 연습 없이 목표 대기 달성. ' : ''}힌트와 되돌리기는 무료예요. ${expert ? '판마다 따로 저장해요. 도장과 별만 모으며 노선도 별점은 그대로예요.' : (trip === harbor ? '부두' : trip.place) + '마다 따로 저장되고 첫 배송에만 도장과 보상을 받아요.'}</p>
   </div>`
 }
 
@@ -222,6 +224,7 @@ function stageMap(p: Progress, reviewing: boolean) {
   const skyAction = observatory.stops.some((s) => checkpoint(p, s)) ? '이어하기'
     : observatory.stops.every((s) => best(p, s)) ? '다시 도전' : '무료 3판'
   const masterStars = master.stops.reduce((sum, s) => sum + best(p, s), 0)
+  const medals = masteryCount(p)
   const masterAction = master.stops.some((s) => checkpoint(p, s)) ? '이어하기'
     : master.stops.every((s) => best(p, s)) ? '다시 도전' : `무료 ${master.stops.length}판`
   const filter = reviewing && review.length > 0
@@ -238,7 +241,7 @@ function stageMap(p: Progress, reviewing: boolean) {
         ${btn('recommend', icon('play') + launch, 'primary recommend')}
         <div class="specials">${tripEntry(p, island)}${tripEntry(p, harbor)}${tripEntry(p, frost)}${weeklyEntry(p)}
           ${btn('observatory', `<span>${stamp('혜성', skyStars === 9)}별빛 관측소</span><small>고급 · ${skyAction} · 별 ${skyStars}/9</small>`, 'port-entry sky-entry')}
-          ${btn('master', `<span>${stamp('관제탑', masterStars === master.stops.length * 3)}미궁 물류센터</span><small>${masterAction === '이어하기' ? '이어하기' : '마스터'} · 별 ${masterStars}/${master.stops.length * 3}</small>`, 'port-entry maze-entry', `미궁 물류센터, 마스터 ${masterAction}, 별 ${masterStars}/${master.stops.length * 3}`)}
+          ${btn('master', `<span>${stamp('관제탑', masterStars === master.stops.length * 3)}미궁 물류센터</span><small>${masterAction === '이어하기' ? '이어하기' : masterStars === master.stops.length * 3 ? '메달 ' + medals + '/' + master.stops.length : '마스터'} · 별 ${masterStars}/${master.stops.length * 3}</small>`, 'port-entry maze-entry', `미궁 물류센터, 마스터 ${masterAction}, 별 ${masterStars}/${master.stops.length * 3}, 무도구 메달 ${medals}/${master.stops.length}`)}
         </div>
       </div>`}
       <div class="map-label"><h3>${filter ? '놓친 별 ' + review.reduce((n, d) => n + 3 - d.score, 0) + '개' : '기본 노선'}</h3>${toggle}</div>
@@ -385,7 +388,7 @@ export function instructions(stop?: Stop) {
         <p class="ticket-rule">${parcel(3, 0, { ticket: 1 })}<b>노란 번호표</b><br>같은 번호의 트럭에만 실어요. 기호가 같아도 다음 트럭으로 미룰 수 없어요.</p>
         <p class="ticket-rule">${parcel(0, 0, { cold: true })}<b>눈꽃 소포</b><br>대기시킨 뒤 두 수 안에 실어야 해요. 생각하는 동안에는 녹지 않아요.</p>
         <p class="ticket-rule">${parcel(2, 0, { fragile: true })}<b>유리잔 소포</b><br>대기 칸에 둘 수 없어요. 맞는 트럭이 오면 바로 실으세요.</p>
-        <p>${trip === master ? '마스터에서는 자동 위험 예고를 끄고 실제 막힐 때만 실패를 알려요. 다음 트럭과 번호표를 몇 수 앞서 확인하세요. 무료 힌트나 한 수 연습은 언제든 사용할 수 있어요.' : '빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요.'} 대기 목표를 지키면 별 3개예요.</p>
+        <p>${trip === master ? '마스터에서는 자동 위험 예고를 끄고 실제 막힐 때만 실패를 알려요. 다음 트럭과 번호표를 몇 수 앞서 확인하세요. 무료 힌트나 한 수 연습은 언제든 사용할 수 있어요. 새 판에서 힌트·되돌리기·한 수 연습 없이 목표 대기를 맞추면 무도구 메달을 받아요. 도구를 써도 별과 도장은 그대로 받을 수 있어요.' : '빗금과 느낌표가 보이면 그 줄을 누를 때 번호표를 놓치거나 냉장 기한을 넘겨요. 자물쇠에 적힌 대수만큼 트럭을 보내면 줄이 열려요.'} 대기 목표를 지키면 별 3개예요.</p>
       </div>`,
     )
   if (trip === island)

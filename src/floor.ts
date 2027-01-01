@@ -1,7 +1,7 @@
 import { blockText, coldLoss, missedTicket, practice, soonest, warningForMove } from './practice.ts'
 import { atTurningPoint, personalBest, type Lesson } from './atlas.ts'
 import { weeklyCoach, weeklyLoss } from './weekly-view.ts'
-import { frost, isExpert, isMaster, island, tripFor, trips } from './trips.ts'
+import { cleanMaster, masterPerfect, frost, isExpert, isMaster, island, tripFor, trips } from './trips.ts'
 import { objective, stamp } from './harbor-art.ts'
 import { badge, icon, parcel, parcelLabel, stars, symbols, truck } from './art.ts'
 import { btn, modal, resultModal, rewards, round, speaker } from './lobby.ts'
@@ -142,7 +142,7 @@ function coach(board: Board, p: Progress, { guideHidden: hidden, lesson }: Guida
   const show = !hidden || run.tip !== undefined
   const record = personalBest(p, board)
   const progress = record ? `내 최고 · 별 ${record}개` : `남은 트럭 ${level.order.length - state.truck}대`
-  const revisit = show && lesson && atTurningPoint(run, lesson)
+  const revisit = show && lesson && !cleanMaster(board) && atTurningPoint(run, lesson)
   const message = dispatch ? weeklyCoach(board, dispatch, show)
     : revisit ? `지난번엔 여기서 ${lesson.lane + 1}번 줄을 눌렀어요. 다른 줄을 살펴보세요.`
     : show ? tip(board) : progress
@@ -198,7 +198,7 @@ export function floor(board: Board, p: Progress, guidance: Guidance) {
   const possible = rating(l, { ...s, parks: s.parks + (tail?.parks ?? 0) })
   const goals = dispatch
     ? `<b>대기 ${s.parks}/${l.par}</b><b>줄 변경 ${laneChanges(run.path)}/${dispatch.leg.target}</b>`
-    : master ? `<b>목표 ${l.par}회</b>` : `<span class="potential">최대 ${stars(possible)}</span><b>목표 ${l.par}회</b>`
+    : master ? `<b>목표 ${l.par}회</b><span class="master-run${cleanMaster(board) ? " eligible" : ""}">${cleanMaster(board) ? "무도구 도전" : "연습 중"}</span>` : `<span class="potential">최대 ${stars(possible)}</span><b>목표 ${l.par}회</b>`
   return `<section class="game ${theme}${numbered ? ' numbered' : ''} ${done ? 'complete' : ''}">
     <header>${back}${speaker()}<h2>${heading}</h2>${round('help', 'help', '배송 방법')}${round('restart', 'reset', '처음부터 다시')}</header>
     <div class="manifest">
@@ -308,7 +308,11 @@ export function win(board: Board, r: Reward, previous: number, reviewing: boolea
         <div>${stars(rating(l, s))}<br>대기 ${s.parks}회 / 목표 ${l.par}회</div>
       </div>
       ${previous ? '' : `<p>${stop.result}</p>`}
-      ${comparison(board, previous, lesson)}`,
+      ${comparison(board, previous, lesson)}
+      ${isMaster(stop) ? `<p class="master-result${masterPerfect(board) ? " earned" : ""}">${masterPerfect(board)
+        ? "★ 무도구 메달 달성! 목표 대기를 정확히 지켰어요."
+        : cleanMaster(board) ? "무도구 메달은 목표 대기 횟수를 맞춰야 해요."
+          : "연습 완료 · 새 판에서 도구 없이 별 3개를 얻으면 무도구 메달!"}</p>` : ''}`,
       `<div class="bounty">${prize}</div>
       ${reviewing ? reviewLink : next ? btn('stop:' + next.key, icon('play') + next.title, 'primary wide') : btn(trip.id, trip.place + ' 도장 모아 보기', 'primary wide')}
       <div class="pair">${btn('retry', '다시 도전')}${next ? btn(trip.id, trip.place + ' 지도') : btn('home', '홈으로')}</div>`,

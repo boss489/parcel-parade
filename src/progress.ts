@@ -20,7 +20,7 @@ export interface Progress {
   owned: Record<Theme, number[]>
   settings: { motion: boolean; haptics: boolean; contrast?: boolean }
   active: unknown
-  stops?: Record<string, { best: number; run?: unknown }>
+  stops?: Record<string, { best: number; mastered?: true; run?: unknown }>
   claims: string[]
   receipts: string[]
 }
@@ -305,7 +305,8 @@ export function isProgress(data: unknown): data is Progress {
         typeof p.stops === 'object' &&
         !Array.isArray(p.stops) &&
         Object.entries(p.stops).every(
-          ([id, stop]) => validId(id) && amount(stop?.best) && stop.best <= 3,
+          ([id, stop]) => validId(id) && amount(stop?.best) && stop.best <= 3
+            && (stop.mastered === undefined || (stop.mastered === true && stop.best === 3)),
         ))) &&
     validWeekly(p.weekly) &&
     'active' in p

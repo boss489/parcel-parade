@@ -3,7 +3,7 @@ import type { Stop } from './trips.ts'
 import { isDay } from './progress.ts'
 import { daily, levels } from './levels.ts'
 import { replay, solve, won, type Level, type State } from './puzzle.ts'
-export type Run = { key: number | string; path: number[]; extra: number; tip?: number }
+export type Run = { key: number | string; path: number[]; extra: number; tip?: number; masterClean?: true }
 export type Board = { run: Run; level: Level; state: State; stop?: Stop; dispatch?: Dispatch }
 export const label = (key: Run['key']) =>
   typeof key === 'number'

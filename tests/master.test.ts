@@ -6,7 +6,7 @@ import { practice } from '../src/practice.ts'
 import { fresh, isProgress } from '../src/progress.ts'
 import { masterFailed, move, replay, solve, start, won, type Level, type State } from '../src/puzzle.ts'
 import { rating } from '../src/run.ts'
-import { beginStop, best, checkpoint, finishStop, master, observatory } from '../src/trips.ts'
+import { beginStop, best, checkpoint, finishStop, master, observatory, cleanMaster, markAssisted, mastered, masteryCount, masterPerfect } from '../src/trips.ts'
 import { beginWeekly } from '../src/weekly.ts'
 
 function lanes(s: string) { return Array.from(s, n => Number(n)-1) }
@@ -149,4 +149,93 @@ test('greedy matching heads can create dead ends seven and eleven moves later in
     assert.deepEqual(lesson.before,before)
     assert.equal(lesson.tone,'danger')
   }
+})
+
+test('master medals are earned independently on optimal unassisted replays, only once', () => {
+  const p=fresh(), baseline=structuredClone(p)
+  for (const stop of master.stops) {
+    const board=beginStop(p,master,stop)!
+    assert.ok(cleanMaster(board))
+    const path=solve(board.level,board.state)!.path
+    board.run.path=path.slice(0,3)
+    const restored=structuredClone(p)
+    const resumed=checkpoint(restored,stop)!
+    assert.ok(cleanMaster(resumed))
+    resumed.run.path=path
+    resumed.state=replay(resumed.level,path)!
+    assert.ok(masterPerfect(resumed))
+    assert.deepEqual(finishStop(restored,master,resumed),{})
+    assert.ok(mastered(restored,stop))
+    board.run.path=path
+    assert.deepEqual(finishStop(p,master,board),{})
+    assert.ok(mastered(p,stop))
+    assert.deepEqual(finishStop(p,master,board),{})
+    const newRun=beginStop(p,master,stop,true)!
+    assert.ok(mastered(p,stop))
+    assert.ok(markAssisted(newRun))
+    assert.equal(markAssisted(newRun),false)
+    newRun.run.path=path
+    finishStop(p,master,newRun)
+    assert.ok(mastered(p,stop),'practice never removes a medal')
+    assert.ok(isProgress(p))
+  }
+  assert.equal(masteryCount(p),5)
+  const {stops,...other}=p
+  assert.deepEqual(other,baseline)
+  assert.deepEqual(Object.values(stops!),Array(5).fill({best:3,mastered:true}))
+})
+
+test('assisted and legacy checkpoints earn stars but require a fresh attempt for mastery', () => {
+  const p=fresh(), stop=master.stops[0], path=solve(stop.level,start(stop.level))!.path
+  const old={key:stop.key,path:path.slice(0,4),extra:0}
+  p.stops={[stop.key]:{best:3,run:old}}
+  assert.ok(isProgress(p))
+  const board=beginStop(p,master,stop)!
+  assert.deepEqual(board.run,old)
+  assert.equal(cleanMaster(board),false)
+  board.run.path=path
+  finishStop(p,master,board)
+  assert.equal(masteryCount(p),0)
+  assert.equal(best(p,stop),3)
+  const assisted=beginStop(p,master,stop)!
+  assert.ok(markAssisted(assisted))
+  assisted.run.path=path.slice(0,4)
+  const reload=structuredClone(p)
+  const resumed=checkpoint(reload,stop)!
+  assert.equal(cleanMaster(resumed),false)
+  resumed.run.path=path
+  finishStop(reload,master,resumed)
+  assert.equal(masteryCount(reload),0)
+  assert.equal(best(reload,stop),3)
+  assert.ok(cleanMaster(beginStop(reload,master,stop,true)!))
+  assert.equal(markAssisted(beginStop(fresh(),observatory,observatory.stops[0])!),false)
+})
+
+test('nonoptimal unassisted clear gets its normal stars, but cannot earn mastery', () => {
+  const p=fresh(), stop=master.stops[1], l=stop.level
+  p.stops={[master.stops[0].key]:{best:3}}
+  const board=beginStop(p,master,stop)!
+  function alternative(s:State,path:number[]):number[]|undefined {
+    if(won(l,s)) return s.parks>l.par ? path : undefined
+    if(masterFailed(l,s)) return
+    for(let i=0;i<l.lanes.length;i++){
+      const n=move(l,s,i)
+      if(!n) continue
+      const found=alternative(n,[...path,i])
+      if(found) return found
+    }
+  }
+  const path=alternative(start(l),[])!
+  assert.equal(path.length,18)
+  board.run.path=path
+  board.state=replay(l,path)!
+  assert.ok(cleanMaster(board))
+  assert.ok(board.state.parks>l.par)
+  assert.equal(masterPerfect(board),false)
+  finishStop(p,master,board)
+  assert.equal(best(p,stop),rating(l,board.state))
+  assert.equal(mastered(p,stop),false)
+  assert.ok(isProgress(p))
+  p.stops[stop.key].mastered=true
+  assert.equal(isProgress(p),false,'a medal requires three recorded stars')
 })
